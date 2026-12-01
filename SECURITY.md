@@ -85,5 +85,6 @@ exits, when the extension is reloaded, updated or disabled, and at every lock.
 - The suites run on every push, on macOS, Linux and Windows, against the Chrome of the GitHub
   Actions runners. Nothing has been tried by hand with a screen reader, in high-contrast mode, in
   Edge or another Chromium browser, or on a slow machine. The code has been read by independent
-  automated reviewers, one of them set to break the cryptographic implementation, but it has not
-  been audited by a security professional. See [CONTRIBUTING.md](CONTRIBUTING.md) for how to help.
+  automated reviewers; one of them checked the cryptographic implementation against the test
+  vectors of the standards and against a reference written for the purpose. It has not been
+  audited by a security professional. See [CONTRIBUTING.md](CONTRIBUTING.md) for how to help.

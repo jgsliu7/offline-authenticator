@@ -207,8 +207,14 @@ await guard('pages', async () => {
   await page.click(id('delete'));
   await page.until(`${count(ROW)} === 2`);
   check('the second click deletes, with an Undo button', (await page.run(text(id('status')))) === '已删除 GitLab alice' && (await page.run(exists(id('undo')))));
+  check('after a deletion the focus is on the Undo button, where a keyboard user finds it at once', (await page.run('document.activeElement.dataset.testid')) === 'undo');
   await page.click(id('undo'));
   await page.until(`${count(ROW)} === 3`);
+  await page.run(`document.querySelectorAll(${JSON.stringify(ROW)})[0].focus()`);
+  await page.press('ArrowDown');
+  check('the arrow keys move through the rows once one of them has the focus',
+    (await page.run('document.activeElement.dataset.testid')) === 'row'
+    && (await page.run('document.activeElement.dataset.id')) === (await page.run(`document.querySelectorAll(${JSON.stringify(ROW)})[1].dataset.id`)));
   check('Undo puts the account back', (await page.run(texts('.account'))).join('|') === 'alice|bob@example.com|carol');
 
   check('after three accounts a backup is suggested once', await page.run(visible(id('backup-hint'))));

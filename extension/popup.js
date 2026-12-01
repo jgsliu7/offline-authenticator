@@ -520,6 +520,8 @@
 
   function resetStatus() {
     if (!footerText) return;
+    // The Undo button goes away with its message; the focus must not go with it.
+    if (searchEl && footerActions.contains(document.activeElement)) searchEl.focus();
     footerText.textContent = t('hintClick');
     footerText.className = 'status';
     footerActions.replaceChildren();
