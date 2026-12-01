@@ -1,8 +1,8 @@
 // The reference vectors of docs/FORMAT.md section 6. They live here so that the tests and the
 // document can be checked against each other.
 //
-// They use an iteration count below the minimum of the format so that tests run quickly; they are
-// for checking the primitives, not valid vault files.
+// They use the smallest iteration count the format allows, so that the tests that use them run
+// quickly. A file with these values is a valid vault; most tests never write it to disk, though.
 
 export const VECTOR = {
   password: 'correct horse battery staple',

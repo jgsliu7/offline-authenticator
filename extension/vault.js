@@ -104,18 +104,27 @@
     return new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', salt, iterations, hash: 'SHA-256' }, material, 256));
   }
 
+  // Line breaks, other control characters and the marks that change the writing direction have no
+  // place in a name: an imported file could use them to pass one issuer off as another.
+  // eslint-disable-next-line no-control-regex -- matching control characters is the point
+  const CONTROL = /[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/;
+
+  function hasControlCharacters(text) {
+    return CONTROL.test(String(text));
+  }
+
   // Validates one account and returns a copy that contains only the fields of docs/FORMAT.md
   // section 4. Optional fields keep their defaults unspecified (absent).
   function normalizeAccount(input) {
     if (!input || typeof input !== 'object' || Array.isArray(input)) fail('CORRUPT');
     if (typeof input.id !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(input.id)) fail('CORRUPT');
-    if (typeof input.name !== 'string' || !input.name || input.name !== input.name.trim() || length(input.name) > 80) fail('CORRUPT');
+    if (typeof input.name !== 'string' || !input.name || input.name !== input.name.trim() || length(input.name) > 80 || CONTROL.test(input.name)) fail('CORRUPT');
     if (!MFA_TOTP.isCanonicalSecret(input.secret)) fail('CORRUPT');
     const out = { id: input.id, name: input.name, secret: input.secret };
     for (const [field, max] of [['issuer', 64], ['account', 128], ['added', 32]]) {
       const value = input[field];
       if (value === undefined || value === null || value === '') continue;
-      if (typeof value !== 'string' || length(value) > max) fail('CORRUPT');
+      if (typeof value !== 'string' || length(value) > max || CONTROL.test(value)) fail('CORRUPT');
       out[field] = value;
     }
     if (input.algorithm !== undefined) {
@@ -234,14 +243,18 @@
     const digits = number('digits', 6, 10);
     const period = number('period', 5, 300);
     if (digits === null || period === null) return { error: 'importBadParameters' };
-    let label = '';
+    let label;
     try {
-      label = decodeURIComponent(url.pathname.replace(/^\/+/, ''));
+      label = decodeURIComponent(url.pathname.replace(/^\/+/, '')).trim();   // as a typed name would be
     } catch (e) {
       return { error: 'importBadLink' };
     }
-    const issuer = url.searchParams.get('issuer') || MFA_TOTP.splitName(label).issuer;
+    const givenIssuer = (url.searchParams.get('issuer') || '').trim();
+    const issuer = givenIssuer || MFA_TOTP.splitName(label).issuer;
     if (!label && !issuer) return { error: 'importBadLink' };
+    // The name rules apply here too, so that a bad link gets the same message as a bad typed name.
+    if (length(label) > 80 || length(givenIssuer) > 64) return { error: 'nameInvalid' };
+    if (CONTROL.test(label) || CONTROL.test(givenIssuer)) return { error: 'nameHasControlChars' };
     const data = { name: label || issuer, secret };
     if (issuer) data.issuer = issuer;
     if (label && MFA_TOTP.splitName(label).account !== label) data.account = MFA_TOTP.splitName(label).account;
@@ -278,6 +291,6 @@
   globalThis.MFA_VAULT = {
     FORMAT, VERSION, VaultError, MIN_ITERATIONS, MAX_ITERATIONS, RECOMMENDED_ITERATIONS,
     toBase64, fromBase64, randomBytes, newId, inspectEnvelope, deriveKey, seal, open,
-    parseText, serialize, validatePayload, normalizeAccount, parseOtpauth, parseLegacyAccounts,
+    parseText, serialize, validatePayload, normalizeAccount, hasControlCharacters, parseOtpauth, parseLegacyAccounts,
   };
 })();

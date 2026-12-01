@@ -5,7 +5,7 @@
   'use strict';
 
   const UI = MFA_UI;
-  const { t, h } = UI;
+  const { t, h, announce, errorBox, showError, failureMessage, field, passwordInput } = UI;
   const view = document.getElementById('view');
   document.documentElement.lang = UI.language();
 
@@ -17,33 +17,6 @@
 
   function render(...children) {
     view.replaceChildren(h('div', { class: 'page' }, children));
-  }
-
-  function announce(text) {
-    document.getElementById('live').textContent = text;
-  }
-
-  function errorBox() {
-    return h('p', { class: 'err', role: 'alert', 'data-testid': 'error' });
-  }
-
-  function showError(box, message, focus) {
-    box.textContent = message;
-    announce(message);
-    if (focus) focus.focus();
-  }
-
-  function failureMessage(e) {
-    const keys = { UNSUPPORTED: 'vaultUnsupported', MALFORMED: 'vaultMalformed', BAD_PASSWORD: 'vaultDamaged', CORRUPT: 'vaultCorrupt' };
-    return t(keys[e && e.code] || 'errorGeneric');
-  }
-
-  function field(labelText, control) {
-    return h('label', { class: 'field' }, h('span', { text: labelText }), control);
-  }
-
-  function passwordInput(testId) {
-    return h('input', { type: 'password', autocomplete: 'off', spellcheck: 'false', 'data-testid': testId });
   }
 
   // A line that reports what just happened in one section.
@@ -99,9 +72,11 @@
       return render(header(), section(t('manageNotSetUpTitle'), t('manageNotSetUp')));
     }
     state.vault = vault;
-    // Under the every-time policy the key is not kept in the session area, only in this page: the
-    // vault stays unlocked for as long as this tab is open, and asks again next time.
-    let key = state.key && state.keyStamp === MFA_STORE.stampOf(vault) ? state.key : null;
+    // Under the every-time policy the key is kept in this page only, for as long as the tab is open.
+    // Under the other policies the session area is the one place the key lives, so a lock made
+    // anywhere, the popup included, or the idle time running out, is honoured here too.
+    const own = state.prefs.lockPolicy === 'always' && state.key && state.keyStamp === MFA_STORE.stampOf(vault);
+    let key = own ? state.key : null;
     if (!key) key = await MFA_STORE.unlockedKey(vault, state.prefs);
     if (current !== generation) return;
     if (!key) {
@@ -120,9 +95,19 @@
     render(header(), exportSection(), importSection(), passwordSection(), lockSection(), resetSection(), aboutSection());
   }
 
-  MFA_STORE.onChanged((changes, area) => {
+  MFA_STORE.onChanged(async (changes, area) => {
+    if (area === 'local' && changes[MFA_STORE.KEYS.prefs]) {
+      // The lock policy may have been chosen in the other page. Nothing to rebuild for, but the
+      // timers and the next boot must follow the policy that is in force now.
+      state.prefs = await MFA_STORE.getPrefs();
+    }
     if (area === 'local' && changes[MFA_STORE.KEYS.vault]) {
       if (MFA_STORE.wasWrittenHere(changes[MFA_STORE.KEYS.vault].newValue)) return;
+      boot();
+    } else if (area === 'session' && changes[MFA_STORE.KEYS.locked]) {
+      // Locked in another page. Under "always" this page held the only other copy of the key.
+      if (MFA_STORE.wasLockedHere(changes)) return;
+      state.key = null;
       boot();
     } else if (area === 'session' && changes[MFA_STORE.KEYS.key] && changes[MFA_STORE.KEYS.key].newValue
       && MFA_STORE.wasUnlockedHere(changes)) {
@@ -132,10 +117,19 @@
     }
   });
 
-  // This page can stay open in a tab for hours. Notice when the vault has been locked, and count
-  // typing and clicking as activity.
+  // Locks at once, as the popup does: the key leaves the session area and this page.
+  async function lockNow() {
+    if (!state.key) return;
+    state.key = null;
+    await MFA_STORE.lock();
+    await boot();
+  }
+
+  // This page can stay open in a tab for hours. Notice when the lock policy has locked the vault, and
+  // then lock properly, so that no key is left in the session area. Under "always" there is nothing
+  // to look for, and a rebuild every thirty seconds would wipe whatever the user is typing.
   setInterval(async () => {
-    if (state.key && !(await MFA_STORE.peekUnlockedKey(state.vault, state.prefs))) boot();
+    if (state.prefs.lockPolicy !== 'always' && state.key && !(await MFA_STORE.peekUnlockedKey(state.vault, state.prefs))) await lockNow();
   }, 30000);
   const active = () => { if (state.key) MFA_STORE.touch(); };
   document.addEventListener('keydown', active);
@@ -148,11 +142,7 @@
         UI.version() ? h('span', { class: 'version', text: 'v' + UI.version() }) : null,
         h('button', {
           type: 'button', class: 'icon', 'data-testid': 'lock', title: t('lockNow'), 'aria-label': t('lockNow'),
-          onclick: async () => {
-            state.key = null;
-            await MFA_STORE.lock();
-            await boot();
-          },
+          onclick: () => lockNow(),
         }, UI.icon('lock'))));
   }
 
@@ -165,7 +155,7 @@
       input.value = '';
       try {
         const { key, payload } = await MFA_STORE.unlock(password, state.vault);
-        const opened = await MFA_STORE.afterUnlock(password, key, state.vault, payload, state.prefs);
+        const opened = await MFA_STORE.afterUnlock(password, key, state.vault, payload);
         state.vault = opened.vault;
         state.key = opened.key;
         state.keyStamp = MFA_STORE.stampOf(opened.vault);
@@ -248,7 +238,7 @@
           added: typeof item.added === 'string' ? item.added.slice(0, 32) : undefined,
         });
       } catch (e) {
-        throw new Error(t('importBadEntry', index + 1));
+        throw new Error(t('importBadEntry', index + 1), { cause: e });
       }
     });
   }
@@ -260,7 +250,11 @@
     for (const [index, line] of lines.entries()) {
       const parsed = MFA_VAULT.parseOtpauth(line);
       if (parsed.error) throw new Error(t(parsed.error) + ' (' + t('importLine', index + 1) + ')');
-      accounts.push(MFA_VAULT.normalizeAccount(Object.assign({ id: MFA_VAULT.newId(), added: UI.nowText() }, parsed.data)));
+      try {
+        accounts.push(MFA_VAULT.normalizeAccount(Object.assign({ id: MFA_VAULT.newId(), added: UI.nowText() }, parsed.data)));
+      } catch (e) {
+        throw new Error(t(failureMessage(e)) + ' (' + t('importLine', index + 1) + ')', { cause: e });   // a label that is too long, for instance
+      }
     }
     return accounts;
   }
@@ -284,6 +278,7 @@
       if (!chosen) return;
       chosenName.textContent = chosen.name;
       chosenName.hidden = false;
+      announce(chosen.name);
       if (chosen.size > MAX_IMPORT_BYTES) return showError(error, t('importTooLarge'));
       try {
         handle(await chosen.text());
@@ -292,8 +287,14 @@
       }
     });
 
-    // Asks for the password of a vault file, then shows the preview.
+    // Asks for the password of a vault file, then shows the preview. The file is checked first:
+    // one that cannot be read must not cost a password prompt.
     function askVaultPassword(envelope) {
+      try {
+        MFA_VAULT.inspectEnvelope(envelope);
+      } catch (e) {
+        return showError(error, failureMessage(e));
+      }
       const password = passwordInput('import-password');
       const box = errorBox();
       review.hidden = false;
@@ -337,7 +338,9 @@
       }
       if (!fresh.length) {
         review.hidden = false;
-        return review.replaceChildren(h('p', { class: 'note', 'data-testid': 'import-nothing', text: t('importNothingNew', incoming.length) }));
+        const note = h('p', { class: 'note', 'data-testid': 'import-nothing', tabindex: '-1', text: t('importNothingNew', incoming.length) });
+        review.replaceChildren(note);
+        return note.focus();   // the result appears below the fold: move the focus, so it is read
       }
       const box = errorBox();
       const merge = h('input', { type: 'radio', name: 'import-mode', value: 'merge', checked: true, 'data-testid': 'import-merge' });
@@ -347,10 +350,11 @@
       const sync = () => { replaceField.hidden = !replace.checked; };
       merge.addEventListener('change', sync);
       replace.addEventListener('change', sync);
+      const summary = h('p', { 'data-testid': 'import-summary', tabindex: '-1', text: duplicates ? t('importPreviewSomeNew', fresh.length, duplicates) : t('importPreview', fresh.length) });
       review.hidden = false;
       review.replaceChildren(
-        h('p', { 'data-testid': 'import-summary', text: duplicates ? t('importPreviewSomeNew', fresh.length, duplicates) : t('importPreview', fresh.length) }),
-        h('div', { class: 'choices', role: 'radiogroup' },
+        summary,
+        h('div', { class: 'choices', role: 'radiogroup', 'aria-label': t('importChoicesLabel') },
           choice(merge, t('importMerge'), t('importMergeDesc')),
           choice(replace, t('importReplace'), t('importReplaceDesc'))),
         replaceField, box,
@@ -364,18 +368,21 @@
               if (!(await MFA_STORE.verifyPassword(given, state.vault))) return showError(box, t('wrongPassword'), replacePassword);
             }
             // Merging adds what is new; replacing makes the list exactly what the source holds.
-            const before = state.accounts.length;
-            state.accounts = replace.checked ? incoming : state.accounts.concat(fresh);
+            const before = state.accounts;
+            const merged = replace.checked ? incoming : before.concat(fresh);
+            state.accounts = merged;
             try {
               await persist();
             } catch (err) {
+              state.accounts = before;   // nothing was stored, so the page goes back to the list it has
               return showError(box, failureMessage(err));
             }
             review.hidden = true;
             review.replaceChildren();
-            status.set(t('importedOne', replace.checked ? incoming.length : state.accounts.length - before), 'ok');
+            status.set(t('importedOne', replace.checked ? incoming.length : merged.length - before.length), 'ok');
           },
         }, t('importConfirm')));
+      summary.focus();
     }
 
     function handle(text) {
@@ -385,7 +392,7 @@
       try {
         value = MFA_VAULT.parseText(text);
       } catch (e) {
-        value = null;   // not JSON: maybe a legacy list or otpauth links
+        // not JSON: maybe a legacy list or otpauth links
       }
       if (value && typeof value === 'object' && !Array.isArray(value) && value.format !== undefined) {
         if (value.format !== MFA_VAULT.FORMAT) return showError(error, t('vaultUnsupported'));
@@ -436,11 +443,13 @@
           next.value = '';
           repeat.value = '';
           if (!(await MFA_STORE.verifyPassword(given, state.vault))) return showError(error, t('wrongPassword'), current);
-          // A new salt as well, so that nothing of the old key survives.
+          // A new salt as well, so that nothing of the old key survives. The vault is checked first:
+          // an account added in the popup while the new password was being typed must not be lost.
           try {
-            const { vault, key } = await MFA_STORE.createVault(chosen, state.accounts, state.prefs);
+            const { vault, key } = await MFA_STORE.createVault(chosen, state.accounts, state.vault);
             state.vault = vault;
             state.key = key;
+            state.keyStamp = MFA_STORE.stampOf(vault);
             status.set(t('passwordChanged'), 'ok');
           } catch (err) {
             showError(error, failureMessage(err));
@@ -462,13 +471,20 @@
     const status = statusLine();
     const apply = async (policy) => {
       if (policy === state.prefs.lockPolicy) return;
+      const was = state.prefs.lockPolicy;
       state.prefs = await MFA_STORE.setPrefs({ lockPolicy: policy });
-      status.set(t('lockSaved'), 'ok');
-      if (policy === 'always') {        // forget the key that is in memory right away
+      if (policy === 'always') {
+        // Forget the key that is in memory right away, in this page and in the others.
         state.key = null;
         await MFA_STORE.lock();
         await boot();
+        return;
       }
+      if (was === 'always' && state.key) {
+        // The key this page kept for itself now belongs in the session area, with the others.
+        await MFA_STORE.rememberUnlock(state.key, state.vault);
+      }
+      status.set(t('lockSaved'), 'ok');
     };
     const radios = MFA_STORE.LOCK_POLICIES.map((policy) => choice(
       h('input', {
@@ -478,30 +494,18 @@
       }),
       t('lockName_' + policy), t('lockDesc_' + policy),
     ));
-    return section(t('lockSectionTitle'), t('lockSectionIntro'), h('div', { class: 'choices', role: 'radiogroup' }, radios), status.el);
+    return section(t('lockSectionTitle'), t('lockSectionIntro'),
+      h('div', { class: 'choices', role: 'radiogroup', 'aria-label': t('lockChoicesLabel') }, radios), status.el);
   }
 
   // ------------------------------------------------------------ reset
 
   function resetSection() {
-    const warning = h('p', { class: 'note', hidden: true, text: t('resetWarning') });
-    const confirm = h('button', {
-      type: 'button', class: 'danger', hidden: true, 'data-testid': 'reset-confirm',
-      onclick: async () => {
+    return section(t('resetSectionTitle'), null,
+      UI.resetControl('danger', t('resetEverything'), async () => {
         await MFA_STORE.resetVault();
         await boot();
-      },
-    }, t('resetConfirm'));
-    const start = h('button', {
-      type: 'button', class: 'danger', 'data-testid': 'reset-start',
-      onclick: () => {
-        start.hidden = true;
-        warning.hidden = false;
-        confirm.hidden = false;
-        confirm.focus();
-      },
-    }, t('resetEverything'));
-    return section(t('resetSectionTitle'), null, warning, start, confirm);
+      }));
   }
 
   // ------------------------------------------------------------ about

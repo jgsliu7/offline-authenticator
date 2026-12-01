@@ -23,7 +23,8 @@ const settle = async (page) => {   // codes are in, and the transient notes are 
 };
 // Where the cards of the manage page are, from the top of the page.
 const cards = (page) => page.run('[...document.querySelectorAll(".card")]'
-  + '.map((card) => { const box = card.getBoundingClientRect(); return { y: Math.floor(box.top), height: Math.ceil(box.height) }; })');
+  // In document coordinates: focusing the import summary scrolls the page down to it.
+  + '.map((card) => { const box = card.getBoundingClientRect(); return { y: Math.floor(box.top + window.scrollY), height: Math.ceil(box.height) }; })');
 
 async function setUp(page, suffix, shots = true) {
   await page.until(exists(id('setup-continue')));

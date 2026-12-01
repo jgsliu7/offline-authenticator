@@ -45,6 +45,7 @@ reloaded, updated or disabled:
 | `key` | the 32-byte key, base64. Chrome's session area holds only serialisable values, so this is the key itself, not a `CryptoKey` object |
 | `stamp` | `salt|iterations` of the vault the key belongs to. Changes when the password changes |
 | `active` | when the user was last active, for the idle policy |
+| `locked` | when the vault was last locked. Written at every lock, so that a page gets an event even when there was no key to remove |
 
 Outside an extension, for instance when a page is opened as a plain file in the tests, both areas
 are maps in memory.
@@ -64,12 +65,22 @@ Every page starts with `boot()`:
 | `idle15` | the same, and only if the user was active in the last 15 minutes. Opening the popup, and any key pressed or click in either page, counts as activity; a page that is open re-checks every 30 seconds |
 | `always` | never in the session area. The page keeps it in a variable for as long as it is open, and asks again next time |
 
+Under `always` a page reuses the key it holds when it rebuilds itself; under the other two policies
+it never does, and takes the key from the session area each time. That is what makes a lock reach a
+page that is open: the key is gone from the session area, so the rebuilt page finds none. Under
+`always` there is no key to remove, so `MFA_STORE.lock()` also writes the `locked` stamp, and a page
+that sees it drops its own key before it rebuilds.
+
 Unlocking derives the key, opens the vault (which proves the password), and then `afterUnlock`
 stores the key if the policy allows it and, if the file's iteration count is below the recommended
-one, re-encrypts with the higher count right away.
+one, re-encrypts with the higher count right away. The policy is read again right before the key is
+stored, because it may have been changed in the other page while the key was being derived.
 
-Locking removes the three session values and drops the page's copy of the key. The other page,
-if open, notices through `chrome.storage.onChanged` and rebuilds itself in its locked state.
+Locking removes the three session values, writes the `locked` stamp and drops the page's copy of the
+key. The other page, if open, notices through `chrome.storage.onChanged` and rebuilds itself in its
+locked state. The 30-second check of an open page calls the same `lockNow()`, so that an idle
+timeout leaves no key behind either. A page that is open under `always` is not rebuilt by that
+check, or whatever the user was typing would be wiped every thirty seconds.
 
 ## Rebuilding the page
 
@@ -80,20 +91,32 @@ storage and shows the state that follows from it. A message such as "Added GitHu
 A page must not rebuild in response to its own writes, or that message would be wiped at once.
 `MFA_STORE.wasWrittenHere()` and `MFA_STORE.wasUnlockedHere()` tell a page's own writes from other
 pages'. They compare field by field, because Chrome hands stored objects back with their keys
-sorted, so comparing serialised text would never match.
+sorted, so comparing serialised text would never match. A page's record of its own unlock ends with
+the next lock, here or elsewhere: otherwise the same key, stored again by the other page, would be
+taken for its own and ignored, and the page would stay locked.
+
+A change of the preferences does not rebuild anything; both pages only read them again, so that the
+lock policy chosen in one page is the one the other page's 30-second check goes by.
 
 The other way round, a page must not write over another page's write. `chrome.storage` has no
-compare-and-set, so `MFA_STORE.writeAccounts()` does the next best thing: it reads storage first
-and refuses unless the vault there is still the one the page read. The caller reports that the
-change could not be saved and rebuilds from storage, so nothing is lost without a message.
+compare-and-set, so `MFA_STORE.assertCurrent()` does the next best thing: it reads storage and
+refuses unless the vault there is still the one the page read. `writeAccounts()` (adding, renaming,
+deleting, importing) and `createVault()` (a password change) call it right before they write, after
+the slow part. The popup then reports that the change could not be saved and rebuilds from storage;
+the manage page shows what happened and leaves the list it had, so that importing can be retried.
 
 ## Rules the code lives by
 
 - Text goes into the page with `textContent` or `createElement`. Never `innerHTML`; the linter
   refuses it.
 - Nothing is written to the console.
-- Everything read from storage or from a file is validated by `vault.js` before any slow work.
-- The content security policy is `script-src 'self'; object-src 'self'; connect-src 'none'`.
+- Everything read from storage or from a file is validated by `vault.js` before any slow work. A name,
+  an issuer or an account never holds a line break, a control character or a mark that changes the
+  writing direction: an imported file could use one to pass an issuer off as another.
+- The content security policy is `default-src 'none'; script-src 'self'; style-src 'self';
+  connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'`. Nothing loads from
+  anywhere but the extension itself, in any way: not scripts, styles, images, frames or forms. Colours
+  are therefore set through the style object, never through a style attribute.
 - Every string the interface shows is in both catalogs under `_locales/`.
 - Randomness comes from `crypto.getRandomValues` only.
 
@@ -133,7 +156,8 @@ documented and tested, with a tool that needs nothing but Python.
 
 `tests/harness.mjs` opens the pages in two ways: as plain files with a small stub standing in for
 the extension APIs (`pages` suite), and as a real extension installed through Chrome's DevTools pipe
-(`extension` suite). `tests/referee.mjs` encrypts and decrypts with Node's own crypto, written from
+(`extension` suite). Every test browser starts on a port of its own, which Chrome picks, so that two
+runs, or a run and the browser you are using, never meet. `tests/referee.mjs` encrypts and decrypts with Node's own crypto, written from
 the specification alone, and referees the `vault` suite. The recovery tool was written from the
 specification alone as well; the `interop` suite makes the two implementations read each other's
 files.

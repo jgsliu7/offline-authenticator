@@ -11,7 +11,7 @@
 (function () {
   'use strict';
 
-  const KEYS = { vault: 'vault', prefs: 'prefs', key: 'key', stamp: 'stamp', active: 'active' };
+  const KEYS = { vault: 'vault', prefs: 'prefs', key: 'key', stamp: 'stamp', active: 'active', locked: 'locked' };
   const LOCK_POLICIES = ['untilExit', 'idle15', 'always'];
   const DEFAULT_LOCK_POLICY = 'untilExit';
   const IDLE_MS = 15 * 60 * 1000;
@@ -91,11 +91,19 @@
     return envelope;
   }
 
-  // Re-encrypts with the same key, salt and iteration count as `envelope`, the vault the page takes
-  // for current. If another page has stored something else in the meantime, nothing is written:
-  // the other page's accounts would be lost. The caller reports the failure and reads storage again.
+  // Throws unless storage still holds `envelope`, the vault the page read. Chrome's storage has no
+  // compare-and-set, so this is the next best thing: it narrows the window in which two pages could
+  // write over each other, and lose an account, to the moment between this read and the write.
+  const CHANGED_MESSAGE = 'the vault was changed elsewhere';
+
+  async function assertCurrent(envelope) {
+    if (!sameVault(await getVault(), envelope)) throw new Error(CHANGED_MESSAGE);
+  }
+
+  // Re-encrypts with the same key, salt and iteration count as `envelope`. Nothing is written when
+  // another page has stored something else in the meantime; the caller reports the failure.
   async function writeAccounts(keyBytes, envelope, accounts) {
-    if (!sameVault(await getVault(), envelope)) throw new Error('the vault was changed elsewhere');
+    await assertCurrent(envelope);
     return storeAccounts(keyBytes, accounts, MFA_VAULT.fromBase64(envelope.kdf.salt), envelope.kdf.iterations);
   }
 
@@ -180,34 +188,58 @@
 
   // To call once a password has unlocked the vault. Remembers the key unless the policy is "always",
   // and brings an old iteration count up to the recommended one. Returns the current envelope and key.
-  async function afterUnlock(password, keyBytes, envelope, payload, prefs) {
+  async function afterUnlock(password, keyBytes, envelope, payload) {
     let vault = envelope;
     let key = keyBytes;
     if (envelope.kdf.iterations < MFA_VAULT.RECOMMENDED_ITERATIONS) {
       const salt = MFA_VAULT.fromBase64(envelope.kdf.salt);
       key = await MFA_VAULT.deriveKey(password, salt, MFA_VAULT.RECOMMENDED_ITERATIONS);
+      await assertCurrent(envelope);   // another page may have changed the accounts meanwhile
       vault = await storeAccounts(key, payload.accounts, salt, MFA_VAULT.RECOMMENDED_ITERATIONS);
     }
-    if (prefs.lockPolicy !== 'always') await rememberUnlock(key, vault);
+    await keepIfAllowed(key, vault);
     return { vault, key };
   }
 
-  function lock() {
-    return forgetUnlock();
+  // The policy is read again here, right before the key is kept: it may have been set to "always"
+  // in another page while this page was deriving the key.
+  async function keepIfAllowed(key, vault) {
+    if ((await getPrefs()).lockPolicy !== 'always') await rememberUnlock(key, vault);
+  }
+
+  // Under every policy but "always", removing the key tells the other pages through the change
+  // event. Under "always" there is no key to remove, so every lock also writes a stamp, and a page
+  // that sees it drops the key it holds.
+  let lastLock = null;
+
+  async function lock() {
+    const stamp = Date.now();
+    lastLock = stamp;
+    lastUnlock = null;
+    await session.set({ [KEYS.locked]: stamp });
+    await forgetUnlock();
+  }
+
+  function wasLockedHere(changes) {
+    return lastLock !== null && !!changes[KEYS.locked] && changes[KEYS.locked].newValue === lastLock;
   }
 
   // Creates a vault holding `accounts`, encrypted with a master password and a fresh salt, stores it
   // and returns { vault, key }. Used for first setup (with no accounts) and for a password change.
-  async function createVault(password, accounts, prefs) {
+  // `expected`, when given, is the vault the accounts were read from: it is checked right before
+  // the write, after the slow derivation, so that a change made in another page meanwhile is not
+  // written over.
+  async function createVault(password, accounts, expected) {
     const salt = MFA_VAULT.randomBytes(16);
     const key = await MFA_VAULT.deriveKey(password, salt, MFA_VAULT.RECOMMENDED_ITERATIONS);
+    if (expected) await assertCurrent(expected);
     const vault = await storeAccounts(key, accounts, salt, MFA_VAULT.RECOMMENDED_ITERATIONS);
-    if (prefs.lockPolicy !== 'always') await rememberUnlock(key, vault);
+    await keepIfAllowed(key, vault);
     return { vault, key };
   }
 
   async function resetVault() {
-    await forgetUnlock();
+    await lock();
     await removeVault();
   }
 
@@ -215,7 +247,13 @@
   // or the popup locking the vault.
   function onChanged(listener) {
     if (real && chrome.storage.onChanged) {
-      chrome.storage.onChanged.addListener((changes, area) => listener(changes, area));
+      chrome.storage.onChanged.addListener((changes, area) => {
+        // A lock, here or in another page, ends this page's own unlock. Otherwise the next key
+        // stored, even the very same one by another page, would be taken for this page's and
+        // ignored, and the page would stay locked.
+        if (area === 'session' && (changes[KEYS.locked] || (changes[KEYS.key] && !changes[KEYS.key].newValue))) lastUnlock = null;
+        listener(changes, area);
+      });
     }
   }
 
@@ -223,8 +261,9 @@
     isExtension: real,
     KEYS,
     LOCK_POLICIES,
-    getPrefs, setPrefs, getVault, setVault, wasWrittenHere, removeVault, writeAccounts, storeAccounts,
-    stampOf, peekUnlockedKey, unlockedKey, wasUnlockedHere, unlock, verifyPassword, afterUnlock, lock, touch,
+    CHANGED_MESSAGE,
+    getPrefs, setPrefs, getVault, setVault, wasWrittenHere, assertCurrent, removeVault, writeAccounts, storeAccounts,
+    stampOf, peekUnlockedKey, unlockedKey, rememberUnlock, wasUnlockedHere, wasLockedHere, unlock, verifyPassword, afterUnlock, lock, touch,
     createVault, resetVault, onChanged,
   };
 })();

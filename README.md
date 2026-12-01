@@ -15,8 +15,9 @@ does one thing and can be read in an afternoon:
 - **Encrypted at rest.** Seeds and account names are sealed with AES-256-GCM under a key derived
   from your master password (PBKDF2-HMAC-SHA256, 3.1 million iterations). Nothing that could
   decrypt them is ever written to disk.
-- **Cannot connect to the network.** The content security policy sets `connect-src` to `'none'`, so
-  the browser itself blocks every request. This is enforced, not promised.
+- **Cannot connect to the network.** The content security policy allows nothing but the extension's
+  own scripts and styles, so the browser itself blocks every request, of any kind. This is enforced,
+  not promised.
 - **One permission.** `storage`, to keep the encrypted vault. No host permissions, no content
   scripts, no background worker. Installing it shows no permission warning.
 - **No dependencies.** About 2,000 lines of plain JavaScript built on the browser's own WebCrypto.
@@ -28,17 +29,27 @@ does one thing and can be read in an afternoon:
 
 ### From the Chrome Web Store
 
-Pending review. Until then, install it unpacked:
+Not published there yet. Until it is, load it unpacked.
 
 ### Load it unpacked
 
-1. Download and unpack the [latest release](../../releases), or clone this repository.
+1. Download the [latest release](../../releases) and unzip it, or clone this repository.
 2. Open `chrome://extensions` and switch on **Developer mode**.
-3. Click **Load unpacked** and choose the `extension` folder.
+3. Click **Load unpacked** and choose the folder: the one you unzipped the release into, or the
+   `extension` folder of a clone.
 4. Pin **Offline Authenticator** to the toolbar with the puzzle-piece menu.
 
-This works in Chrome, Edge (`edge://extensions`) and other Chromium browsers. Developer mode has
-to stay on, and the folder must stay where it is.
+This works in Chrome, Edge (`edge://extensions`) and other Chromium browsers, and not in Firefox or
+Safari. Developer mode has to stay on; Chrome then reminds you of it at every start, which you can
+dismiss. The folder must stay where it is: the extension's identity follows from the folder, so a
+copy in another place starts empty.
+
+**Moving on to the store version, or to another computer.** Export an encrypted backup first (see
+below), then import it in the new copy. An unpacked copy and the store version are two different
+extensions to Chrome, with separate storage.
+
+**Uninstalling** deletes everything the extension stored, with no way back except a backup you
+exported. Backups stay where you put them.
 
 ## Use
 
@@ -46,25 +57,27 @@ to stay on, and the folder must stay where it is.
 ask for that password again. You can change that choice later. If you forget the master password,
 nothing can recover your accounts without a backup, so export one.
 
-**Add an account.** Click **Add account** and paste the seed, the string of letters and digits that
-the service shows under its QR code. You can also paste a whole `otpauth://` link, which fills in
+**Add an account.** Click **Add account** and paste the secret (also called the seed), the string
+of letters and digits that the service shows under its QR code. You can also paste a whole `otpauth://` link, which fills in
 the name, the number of digits and the period for you.
 
 **Copy a code.** Click the row. Type in the filter box to narrow the list; `↑` and `↓` move through
 it, `Enter` copies, `Esc` clears the filter. `Ctrl+L` (or `Cmd+L`) locks at once, from any screen.
 
-**Edit an account.** Click the pencil on its row to rename it, to see its seed and its
-`otpauth://` link, or to delete it. Seeing a seed asks for the master password again: a code expires
-in thirty seconds, a seed does not. A deletion can be undone for a few seconds.
+**Edit an account.** Click the pencil on its row to rename it, to see its secret and its
+`otpauth://` link, or to delete it. Seeing a secret asks for the master password again: a code
+expires in thirty seconds, a secret does not, and so does whatever you copy from that screen not
+expire either. A deletion can be undone for a few seconds.
 
 **Backups, import and settings.** The sliders button in the toolbar opens the manage page in a tab:
 
 - *Encrypted backup* downloads one file with every account, sealed with your master password.
   Keep one somewhere safe. It is the only way back if the device fails, and the way to move
   accounts to another computer.
-- *Import* reads a backup file, the `accounts.js` of version 1.x, or `otpauth://` links pasted one
-  per line. You can add to your list or replace it; replacing asks for the master password.
-- *Change master password*, *Lock* (the lock policy) and *Reset*, which deletes everything.
+- *Import* reads a backup file, the `accounts.js` of version 1.x (it sits in the folder of that old
+  extension), or `otpauth://` links pasted one per line. You can add to your list or replace it; replacing asks for the master password.
+- *Change master password*, *Lock* (the lock policy) and *Reset*, which deletes everything once you
+  have typed a word to confirm.
 
 ### Reading a backup without the extension
 
@@ -75,11 +88,15 @@ python3 tools/recover.py show backup.json --secrets       # with the seeds
 python3 tools/recover.py create new.json --accounts accounts.json   # make a backup from JSON
 ```
 
+`accounts.json` is a JSON array of objects with `name` and `secret`; `id`, `issuer`, `account`,
+`digits`, `period` and `algorithm` are optional. `create` does not replace a file that exists unless
+you pass `--force`.
+
 The tool needs Python 3.9 or newer and nothing else. It includes its own AES-GCM.
 
 ## Security in brief
 
-The encryption protects the copies of your seeds that sit on disk: the browser profile, backups of
+The encryption protects the copies of your seeds (the secret keys) that sit on disk: the browser profile, backups of
 it, a folder that is copied or sent by mistake. It does not protect against someone who can use
 your browser while it is unlocked, or against malware already running as you. See
 [SECURITY.md](SECURITY.md) for the full model, and [PRIVACY.md](PRIVACY.md) for what the extension
@@ -96,6 +113,9 @@ npm run lint
 npm run build       # dist/offline-authenticator-<version>.zip for the Web Store
 ```
 
+CI runs the same suites on macOS, Linux and Windows. The store screenshots are composed by
+`tools/compose_screenshots.py`, which needs Pillow (`python3 -m pip install Pillow`); nothing else does.
+
 | Suite | What it checks |
 | --- | --- |
 | `static` | The rules you can check by reading: one permission, no network, complete translations, no unsafe page building, nothing extra in the folder |
@@ -103,7 +123,7 @@ npm run build       # dist/offline-authenticator-<version>.zip for the Web Store
 | `vault` | Key derivation and encryption, with Node's own crypto as an independent referee; tampered and malformed files are refused; a page cannot write over another page's change |
 | `interop` | The extension and the recovery tool read each other's files and refuse the same ones |
 | `pages` | The interface, page by page, in Chinese and in English |
-| `extension` | The extension installed in a real Chrome: storage, the policy, localization, locking across restarts, export and import with real files, and that no plaintext ever reaches the disk |
+| `extension` | The extension installed in a real Chrome: storage, the policy, localization, a lock reaching every open page, locking across restarts, export and import with real files, and that no plaintext ever reaches the disk |
 | `recover` | The recovery tool |
 
 The browser suites start their own headless Chrome with a temporary profile; they never touch the
@@ -121,3 +141,4 @@ Found a security problem? Please report it privately: [SECURITY.md](SECURITY.md)
 
 [Apache-2.0](LICENSE). The list of common passwords comes from
 [SecLists](https://github.com/danielmiessler/SecLists), see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+The privacy policy also has a [Chinese version](PRIVACY.zh-CN.md).

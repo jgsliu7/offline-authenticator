@@ -3,9 +3,8 @@
   'use strict';
 
   const UI = MFA_UI;
-  const { t, h } = UI;
+  const { t, h, announce, errorBox, showError, failureMessage, field } = UI;
   const view = document.getElementById('view');
-  const live = document.getElementById('live');
   document.documentElement.lang = UI.language();
 
   const RING = 2 * Math.PI * 8;
@@ -33,30 +32,6 @@
   function show(node) {
     clearInterval(tickTimer);
     view.replaceChildren(node);
-  }
-
-  function announce(text) {
-    live.textContent = text;
-  }
-
-  function errorBox() {
-    return h('p', { class: 'err', role: 'alert', 'data-testid': 'error' });
-  }
-
-  function showError(box, message, focus) {
-    box.textContent = message;
-    announce(message);
-    if (focus) focus.focus();
-  }
-
-  // The message for an exception thrown by the vault or store module.
-  function failureMessage(e) {
-    const keys = { UNSUPPORTED: 'vaultUnsupported', MALFORMED: 'vaultMalformed', BAD_PASSWORD: 'vaultDamaged', CORRUPT: 'vaultCorrupt' };
-    return t(keys[e && e.code] || 'errorGeneric');
-  }
-
-  function field(labelText, control) {
-    return h('label', { class: 'field' }, h('span', { text: labelText }), control);
   }
 
   function backLink(onBack) {
@@ -93,6 +68,7 @@
     afterRender = null;
     MFA_TOTP.clearKeys();
     state.accounts = [];
+    rows = [];
     state.prefs = await MFA_STORE.getPrefs();
     const vault = await MFA_STORE.getVault();
     if (generation !== state.generation) return;
@@ -102,9 +78,11 @@
       return showSetup(0);
     }
     state.vault = vault;
-    // Under the every-time policy the key is not kept in the session area, only in this page: the
-    // vault stays unlocked for as long as the popup is open, and asks again next time.
-    let key = state.key && state.keyStamp === MFA_STORE.stampOf(vault) ? state.key : null;
+    // Under the every-time policy the key is kept in this page only, for as long as it is open.
+    // Under the other policies the session area is the one place the key lives, so a lock made
+    // anywhere, the manage page included, or the idle time running out, is honoured here too.
+    const own = state.prefs.lockPolicy === 'always' && state.key && state.keyStamp === MFA_STORE.stampOf(vault);
+    let key = own ? state.key : null;
     if (!key) key = await MFA_STORE.unlockedKey(vault, state.prefs);
     if (generation !== state.generation) return;
     if (!key) {
@@ -126,9 +104,19 @@
   // Rebuilds when another page changed something: the manage page imported accounts, or the vault
   // was locked. The page's own writes are recognised and skipped, because it already follows them
   // up itself.
-  MFA_STORE.onChanged((changes, area) => {
+  MFA_STORE.onChanged(async (changes, area) => {
+    if (area === 'local' && changes[MFA_STORE.KEYS.prefs]) {
+      // The lock policy may have been chosen in the other page. Nothing to rebuild for, but the
+      // timers and the next boot must follow the policy that is in force now.
+      state.prefs = await MFA_STORE.getPrefs();
+    }
     if (area === 'local' && changes[MFA_STORE.KEYS.vault]) {
       if (MFA_STORE.wasWrittenHere(changes[MFA_STORE.KEYS.vault].newValue)) return;
+      boot();
+    } else if (area === 'session' && changes[MFA_STORE.KEYS.locked]) {
+      // Locked in another page. Under "always" this page held the only other copy of the key.
+      if (MFA_STORE.wasLockedHere(changes)) return;
+      state.key = null;
       boot();
     } else if (area === 'session' && changes[MFA_STORE.KEYS.key] && changes[MFA_STORE.KEYS.key].newValue
       && MFA_STORE.wasUnlockedHere(changes)) {
@@ -138,16 +126,19 @@
     }
   });
 
-  // A popup can stay open for a long time. Notice when the lock policy has locked the vault.
+  // A popup can stay open for a long time. Notice when the lock policy has locked the vault, and
+  // then lock properly, so that no key is left in the session area.
   setInterval(async () => {
-    if (state.prefs.lockPolicy !== 'always' && state.key && !(await MFA_STORE.peekUnlockedKey(state.vault, state.prefs))) boot();
+    if (state.prefs.lockPolicy !== 'always' && state.key && !(await MFA_STORE.peekUnlockedKey(state.vault, state.prefs))) await lockNow();
   }, 30000);
 
   // Ctrl+L (Cmd+L on a Mac) locks from any view, not only from the filter box. Anything the user
   // types or clicks counts as activity for the idle lock policy.
   const active = () => { if (state.key) MFA_STORE.touch(); };
   document.addEventListener('keydown', (e) => {
-    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'l') {
+    // Matched by physical key, as browsers match their own shortcuts, so that it works on every
+    // keyboard layout.
+    if ((e.metaKey || e.ctrlKey) && (e.code === 'KeyL' || e.key.toLowerCase() === 'l')) {
       e.preventDefault();
       lockNow();
       return;
@@ -218,25 +209,33 @@
     show(h('form', { class: 'card', onsubmit: (e) => { e.preventDefault(); finishSetup(); } },
       h('h1', { text: t('setupLockTitle') }),
       h('p', { class: 'note', text: t('setupLockIntro') }),
-      h('div', { class: 'choices', role: 'radiogroup' }, choices),
+      h('div', { class: 'choices', role: 'radiogroup', 'aria-label': t('lockChoicesLabel') }, choices),
       h('button', { type: 'submit', class: 'primary', 'data-testid': 'setup-finish' }, t('finish'))));
   }
 
+  // Creates the vault and ends the first-run flow. A second click on Finish while the key is being
+  // derived must not start this again: the first call has taken the answers, so the second one
+  // would write the default policy over the one that was chosen.
+  let finishing = false;
   async function finishSetup() {
-    const prefs = await MFA_STORE.setPrefs({ lockPolicy: draft.lockPolicy || MFA_STORE.LOCK_POLICIES[0] });
+    if (finishing) return;
+    finishing = true;
+    const chosen = draft.lockPolicy || MFA_STORE.LOCK_POLICIES[0];
     const password = draft.password;
-    draft = {};
     try {
-      const { vault, key } = await MFA_STORE.createVault(password, [], prefs);
+      const prefs = await MFA_STORE.setPrefs({ lockPolicy: chosen });
+      const { vault, key } = await MFA_STORE.createVault(password, []);
       state.prefs = prefs;
       state.vault = vault;
       state.key = key;
       state.keyStamp = MFA_STORE.stampOf(vault);
+      draft = {};
       afterRender = { text: t('setupDone'), kind: 'ok' };
     } catch (e) {
-      draft = { password, lockPolicy: prefs.lockPolicy };
       announce(failureMessage(e));
       return showSetup(2);
+    } finally {
+      finishing = false;
     }
     await boot();
   }
@@ -259,7 +258,7 @@
       button.disabled = true;
       try {
         const { key, payload } = await MFA_STORE.unlock(password, state.vault);
-        const opened = await MFA_STORE.afterUnlock(password, key, state.vault, payload, state.prefs);
+        const opened = await MFA_STORE.afterUnlock(password, key, state.vault, payload);
         failures = 0;
         state.vault = opened.vault;
         state.key = opened.key;
@@ -285,30 +284,12 @@
       field(t('masterPasswordLabel'), input),
       error,
       button,
-      resetControl(async () => {
+      // "Forgot the master password?" leads to resetting, which takes a typed word (see UI.resetControl).
+      UI.resetControl('link more', t('resetStart'), async () => {
         await MFA_STORE.resetVault();
         await boot();
       })));
     input.focus();
-  }
-
-  // "Forgot the master password?": the first click explains what resetting means, the second one
-  // does it.
-  function resetControl(onConfirm) {
-    const warning = h('p', { class: 'note', hidden: true, text: t('resetWarning') });
-    const confirm = h('button', {
-      type: 'button', class: 'danger', hidden: true, 'data-testid': 'reset-confirm', onclick: onConfirm,
-    }, t('resetConfirm'));
-    const start = h('button', {
-      type: 'button', class: 'link more', 'data-testid': 'reset-start',
-      onclick: () => {
-        start.hidden = true;
-        warning.hidden = false;
-        confirm.hidden = false;
-        confirm.focus();
-      },
-    }, t('resetStart'));
-    return h('div', { class: 'reset' }, start, warning, confirm);
   }
 
   // ------------------------------------------------------------ the list
@@ -357,6 +338,7 @@
     if (pending) say(pending.text, pending.kind, pending.action);
 
     clearInterval(tickTimer);
+    lastElapsed = -1;   // the clock starts with this list, not with the one before
     tickTimer = setInterval(tick, 250);
   }
 
@@ -375,9 +357,9 @@
     row.haystack = (issuer + ' ' + name + ' ' + account.name).toLowerCase();
     row.el = h('div', {
       class: 'row', role: 'button', tabindex: '-1', 'data-testid': 'row', 'data-id': account.id,
-      'aria-label': t('copyCodeFor', title),
+      'aria-label': t('copyCodeFor', title),   // replaced with the code itself once it is known
       onclick: () => copyRow(row),
-      onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); copyRow(row); } },
+      onkeydown: (e) => onRowKey(e, row),
       onmouseenter: () => select(row),
     }, badge,
     h('div', { class: 'who' },
@@ -414,6 +396,24 @@
     }
   }
 
+  // Enter or Space on a row copies, as a click does. The arrow keys move through the visible rows,
+  // with the focus, as they do from the filter box.
+  function onRowKey(e, row) {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      return copyRow(row);
+    }
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      const shown = visible();
+      const next = shown[(shown.indexOf(row) + (e.key === 'ArrowDown' ? 1 : -1) + shown.length) % shown.length];
+      if (!next) return;
+      select(next);
+      next.el.focus();
+      next.el.scrollIntoView({ block: 'nearest' });
+    }
+  }
+
   function onSearchKey(e) {
     const shown = visible();
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
@@ -438,7 +438,8 @@
     }
   }
 
-  // Computes the code of one row for the moment `now`, and shows it.
+  // Computes the code of one row for the moment `now`, shows it, and puts it into the row's spoken
+  // label, so that a screen reader reads the code, not only the offer to copy it.
   async function updateRow(row, now) {
     const options = UI.accountOptions(row.account);
     row.counter = MFA_TOTP.counter(now, options.period);
@@ -446,10 +447,12 @@
       row.value = await MFA_TOTP.totp(row.account.secret, now, options, row.account.id);
       row.code.textContent = UI.formatCode(row.value);
       row.code.classList.remove('invalid');
+      row.el.setAttribute('aria-label', t('copyCodeSpoken', row.title, UI.formatCode(row.value)));
     } catch (e) {
       row.value = null;
       row.code.textContent = t('codeInvalid');
       row.code.classList.add('invalid');
+      row.el.setAttribute('aria-label', t('copyCodeInvalidSpoken', row.title));
     }
   }
 
@@ -501,13 +504,15 @@
     footerText.className = 'status ' + (kind || '');
     footerActions.replaceChildren();
     if (action) {
-      footerActions.append(h('button', {
+      const button = h('button', {
         type: 'button', class: 'link', 'data-testid': 'undo',
         onclick: async (e) => {
           e.currentTarget.disabled = true;
           await action.run();
         },
-      }, t(action.label)));
+      }, t(action.label));
+      footerActions.append(button);
+      button.focus();   // the button lives for a few seconds only; a keyboard user must find it at once
     }
     announce(text);
     statusTimer = setTimeout(resetStatus, kind === 'err' ? 8000 : 5000);
@@ -566,6 +571,7 @@
       for (const key of ['algorithm', 'digits', 'period']) {
         if (parsed.data[key] !== undefined) data[key] = parsed.data[key];
       }
+      if (typed && !nameOrError(typed, error, nameInput)) return null;
       return data;
     }
     if (!raw) return showError(error, t('secretMissing'), secretInput);
@@ -573,8 +579,16 @@
     if (!/^[A-Za-z2-7]+$/.test(clean)) return showError(error, t('secretInvalid'), secretInput);
     if (clean.length < 16 || clean.length > 128) return showError(error, t('secretLength'), secretInput);
     if (!typed) return showError(error, t('nameRequired'), nameInput);
-    if (Array.from(typed).length > 80) return showError(error, t('nameInvalid'), nameInput);
+    if (!nameOrError(typed, error, nameInput)) return null;
     return { name: typed, secret: MFA_TOTP.normalizeSecret(raw) };
+  }
+
+  // The name of a new or renamed account: not too long, and free of line breaks and control characters.
+  // Shows the problem and returns false when there is one.
+  function nameOrError(typed, error, nameInput) {
+    if (Array.from(typed).length > 80) return showError(error, t('nameInvalid'), nameInput) || false;
+    if (MFA_VAULT.hasControlCharacters(typed)) return showError(error, t('nameHasControlChars'), nameInput) || false;
+    return true;
   }
 
   function showAdd() {
@@ -592,7 +606,12 @@
       const data = accountFromForm(name.value, secret.value, error, name, secret);
       if (!data) return;
       if (state.accounts.some((item) => item.secret === data.secret)) return showError(error, t('secretDuplicate'), secret);
-      const account = MFA_VAULT.normalizeAccount(Object.assign({ id: MFA_VAULT.newId(), added: UI.nowText() }, data));
+      let account;
+      try {
+        account = MFA_VAULT.normalizeAccount(Object.assign({ id: MFA_VAULT.newId(), added: UI.nowText() }, data));
+      } catch (e) {
+        return showError(error, failureMessage(e), name);   // a name from an otpauth link that is too long
+      }
       state.accounts.push(account);
       afterRender = { text: t('addedOne', UI.accountTitle(account)), kind: 'ok', select: account.id };
       await persistAndReload();
@@ -615,14 +634,15 @@
     const rename = async () => {
       error.textContent = '';
       const value = name.value.trim();
-      if (!value || Array.from(value).length > 80) return showError(error, t('nameInvalid'), name);
+      if (!value) return showError(error, t('nameInvalid'), name);
+      if (!nameOrError(value, error, name)) return;
       const renamed = MFA_VAULT.normalizeAccount(Object.assign({}, account, { name: value, issuer: undefined, account: undefined }));
       state.accounts = state.accounts.map((item) => (item.id === id ? renamed : item));
       afterRender = { text: t('renamedOne', value), kind: 'ok', select: id };
       await persistAndReload();
     };
 
-    // Showing the seed needs the master password again: codes expire in seconds, a seed does not.
+    // Showing a secret needs the master password again: codes expire in seconds, a secret does not.
     const revealPassword = h('input', { type: 'password', autocomplete: 'off', spellcheck: 'false', 'aria-label': t('masterPasswordLabel'), 'data-testid': 'reveal-password' });
     const revealError = errorBox();
     const shown = h('div', { class: 'secret', 'data-testid': 'secret-box', hidden: true });
@@ -637,7 +657,8 @@
         shown.hidden = false;
         shown.replaceChildren(
           copyable(account.secret, 'secret-value', t('copySecret')),
-          copyable(UI.otpauthLink(account), 'otpauth', t('copyLink')));
+          copyable(UI.otpauthLink(account), 'otpauth', t('copyLink')),
+          h('p', { class: 'note', text: t('revealClipboardNote') }));
       },
     }, field(t('masterPasswordLabel'), revealPassword), revealError,
     h('button', { type: 'submit', 'data-testid': 'reveal-verify' }, t('verify')));

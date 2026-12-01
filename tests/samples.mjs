@@ -9,7 +9,6 @@ export const SEED_URI = 'MFRGGZDFMZTWQ2LK';
 // More public sample secrets, made by repeating the RFC 4226 seed.
 export const SEED_HALF20 = 'GEZDGNBVGY3TQOJQ';
 export const SEED10X2 = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP';
-export const PASSWORD = 'orchid lantern river stone';
 
 // A master password that passes the rules of ui.js.
 export const MASTER = 'orchid lantern river stone';

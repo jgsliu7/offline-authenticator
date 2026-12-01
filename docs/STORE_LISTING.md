@@ -29,9 +29,9 @@ the source of the translated texts.
 
 **Short description.** Taken from the manifest (132 characters at most):
 
-> Two-factor codes in your toolbar. Encrypted with a master password, offline, no account, no data collection.
+> Two-factor codes in your toolbar, encrypted with a master password. Fully offline: no account, nothing leaves your device.
 
-> 工具栏里的一点即取动态验证码。主密码加密保存，完全离线，不需要账号，不收集数据。
+> 工具栏里的动态验证码，主密码加密保存。完全离线：不需要账号，数据不离开你的设备。
 
 **Category.** Productivity.
 
@@ -41,10 +41,10 @@ the source of the translated texts.
 Offline Authenticator keeps your two-factor codes in the browser toolbar. Click a row, and the code is on your clipboard.
 
 ENCRYPTED ON YOUR COMPUTER
-Your seeds and account names are sealed with AES-256-GCM under a key derived from your master password (PBKDF2-HMAC-SHA256, 3.1 million iterations). The key that can decrypt them is never written to disk.
+Your secret keys (the seeds) and account names are sealed with AES-256-GCM under a key derived from your master password (PBKDF2-HMAC-SHA256, 3.1 million iterations). The key that can decrypt them is never written to disk.
 
 CANNOT CONNECT TO THE NETWORK
-Not "we do not connect": the extension cannot. Its content security policy forbids every network request, and the browser enforces it. There is no account, no sync, no analytics, no telemetry and no advertising.
+Not "we do not connect": the extension cannot. Its content security policy allows nothing but its own scripts and styles, and the browser enforces it. There is no account, no sync, no analytics, no telemetry and no advertising.
 
 ONE PERMISSION
 It asks for "storage" only, to keep the encrypted vault and your settings. It has no access to any website, no content scripts and no background worker.
@@ -52,13 +52,14 @@ It asks for "storage" only, to keep the encrypted vault and your settings. It ha
 GETTING STARTED
 1. Read what the extension stores, then choose a master password.
 2. Choose when it should ask for that password: every time, after 15 minutes without use, or until the browser exits.
-3. Add an account: paste the seed that the service shows under its QR code, or the whole otpauth:// link.
+3. Add an account: paste the secret key (the seed) that the service shows under its QR code, or the whole otpauth:// link.
 
 FEATURES
 - One click copies the code. Type to filter the list; the arrow keys and Enter work too.
-- Lock at once with the lock button or Ctrl+L (Cmd+L on a Mac).
+- Lock at once with the lock button or Ctrl+L (Cmd+L on a Mac). It locks every window of the extension that is open.
 - Encrypted backup: one file with every account, sealed with your master password.
 - Import from a backup file or from otpauth:// links. The file format is documented, and a small Python tool in the repository reads backups without the extension.
+- Deleting everything takes a typed word, not two clicks.
 - Change the master password at any time.
 - English and Chinese interface. Light and dark appearance.
 - Works with the keyboard and with screen readers.
@@ -113,7 +114,7 @@ this order:
 | # | English | Chinese | Shows |
 | --- | --- | --- | --- |
 | 1 | `store-1-codes.png` | `store-1-codes-zh.png` | the list of codes |
-| 2 | `store-2-protected.png` | `store-2-protected-zh.png` | locked, and the edit view with a seed shown |
+| 2 | `store-2-protected.png` | `store-2-protected-zh.png` | locked, and the edit view with a secret shown |
 | 3 | `store-3-backup.png` | `store-3-backup-zh.png` | the manage page, and an import preview |
 | 4 | `store-4-setup.png` | `store-4-setup-zh.png` | the three first-run screens |
 | 5 | `store-5-dark.png` | `store-5-dark.png` | the dark appearance (English only) |
@@ -121,7 +122,8 @@ this order:
 They show the sample accounts of the tests and no real seed. To make them again:
 `node tests/screenshots.mjs`, the same with `--dark`, then `python3 tools/compose_screenshots.py`.
 
-Promotional tiles are optional and not made.
+**Small promo tile** (440×280, shown on the store's front page for featured extensions):
+`docs/store/store-tile.png`. It cannot be localised. The marquee tile (1400×560) is not made.
 
 **Homepage URL.** `https://github.com/jgsliu7/offline-authenticator`
 
@@ -148,8 +150,21 @@ Promotional tiles are optional and not made.
 None of it is sold, transferred or used for anything but the extension's one purpose, and none of it
 leaves the device. The three certifications are ticked accordingly.
 
-**Privacy policy URL.** `https://github.com/jgsliu7/offline-authenticator/blob/main/PRIVACY.md`.
-It must stay in step with the boxes ticked above.
+**Privacy policy URL.** `https://github.com/jgsliu7/offline-authenticator/blob/main/PRIVACY.md`; for
+the Chinese listing,
+`https://github.com/jgsliu7/offline-authenticator/blob/main/PRIVACY.zh-CN.md`. They must stay in
+step with the boxes ticked above.
+
+## Test instructions
+
+Reviewers see the consent screen first and cannot guess a valid secret. The dashboard has a field
+for this; paste:
+
+> Click **Agree and continue**, set any master password of at least 8 characters that is not a
+> common one (for example `river stone lantern 42`), and click **Finish**. Click **+ Add account**
+> and paste the public test seed `JBSWY3DPEHPK3PXP` with any name. Click a row to copy its code.
+> The sliders button in the top right opens the manage page, where backup, import, the lock
+> policy and reset are. There is no network traffic and no account.
 
 ## Distribution
 

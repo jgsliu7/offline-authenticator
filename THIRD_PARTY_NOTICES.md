@@ -2,7 +2,7 @@
 
 ## SecLists
 
-The file `extension/common-passwords.js` is derived from `Passwords/Common-Credentials/Pwdb_top-10000.txt` in [SecLists](https://github.com/danielmiessler/SecLists).
+The file `extension/common-passwords.js` is derived from `Passwords/Common-Credentials/Pwdb_top-10000.txt` in [SecLists](https://github.com/danielmiessler/SecLists). It ships inside the extension package, so the full licence text is repeated in the header of that file.
 
 ```
 MIT License

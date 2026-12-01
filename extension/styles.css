@@ -1,13 +1,17 @@
 /* Offline Authenticator: one stylesheet for the popup and the manage page. */
 
+/* The colours are chosen for contrast: text against its background reaches WCAG AA (4.5:1, or
+   3:1 for large text and for the border of a control), in both schemes. */
 :root {
   --bg: #ffffff;
   --fg: #1f2329;
-  --muted: #6b7280;
+  --muted: #666e7b;
   --line: #e3e6ea;
+  --control: #828996;
   --soft: #f3f4f6;
   --selected: #eef4ff;
-  --accent: #2f6fed;
+  --accent: #2a64da;
+  --on-accent: #ffffff;
   --ok: #14804a;
   --warn: #c2410c;
   --code: #111827;
@@ -20,9 +24,11 @@
     --fg: #e8eaed;
     --muted: #9aa0a6;
     --line: #34373c;
+    --control: #6a707a;
     --soft: #2a2d31;
     --selected: #1e2a44;
     --accent: #8db4f8;
+    --on-accent: #111418;
     --ok: #4cc38a;
     --warn: #ff9b78;
     --code: #f1f3f4;
@@ -184,25 +190,19 @@ input[type="password"],
 textarea {
   width: 100%;
   padding: 8px 10px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--control);
   border-radius: 8px;
   background: var(--bg);
   color: var(--fg);
   font: inherit;
 }
 
-input[type="text"]:focus,
-input[type="password"]:focus,
-textarea:focus {
-  border-color: var(--accent);
-}
-
-/* Text fields show focus with their border and a soft ring, not with the outline buttons get. */
+/* Text fields show focus with an outline close to the field; buttons get one further out. */
 input[type="text"]:focus-visible,
 input[type="password"]:focus-visible,
 textarea:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 3px var(--selected);
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
 }
 
 textarea {
@@ -217,10 +217,11 @@ textarea {
    the label around it is the button. Clicking the label, or pressing Enter or Space while the input
    has the focus, opens the file picker. */
 .file-button {
+  position: relative;
   display: inline-flex;
   align-items: center;
   padding: 5px 12px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--control);
   border-radius: 8px;
   background: var(--bg);
   cursor: pointer;
@@ -261,7 +262,7 @@ button.primary {
   border: 0;
   border-radius: 8px;
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
   font-weight: 600;
 }
 
@@ -277,7 +278,7 @@ button.danger {
 button.small,
 .manage-body .row-actions > button:not(.primary):not(.danger) {
   padding: 5px 12px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--control);
   border-radius: 8px;
   background: var(--bg);
 }
@@ -394,8 +395,17 @@ button.icon:active {
   margin: 4px 12px 6px;
 }
 
+/* The list view grows with its rows up to the largest popup Chrome shows, 600px. Beyond that the
+   list alone scrolls, and the footer with its Undo button stays in view. */
+.popup {
+  display: flex;
+  max-height: 600px;
+  flex-direction: column;
+}
+
 .list {
-  max-height: 476px;
+  flex: 1 1 auto;
+  min-height: 0;
   overflow-y: auto;
   padding: 0 6px 4px;
 }

@@ -74,15 +74,29 @@ def font(language, size, bold, text):
     sys.exit('no font found that can draw %r; install Noto Sans CJK, or add a font to FONTS in this script' % text[:16])
 
 
-def background(dark):
+def background(dark, size=(W, H)):
     """A quiet vertical gradient."""
-    image = Image.new('RGB', (W, H))
+    image = Image.new('RGB', size)
     draw = ImageDraw.Draw(image)
     top, bottom = ((28, 30, 36), (14, 15, 19)) if dark else ((247, 249, 253), (225, 232, 246))
-    for y in range(H):
-        t = y / (H - 1)
-        draw.line([(0, y), (W, y)], fill=tuple(int(a + (b - a) * t) for a, b in zip(top, bottom)))
+    for y in range(size[1]):
+        t = y / (size[1] - 1)
+        draw.line([(0, y), (size[0], y)], fill=tuple(int(a + (b - a) * t) for a, b in zip(top, bottom)))
     return image
+
+
+def tile():
+    """The small promo tile, 440x280: the icon, the name, and one line."""
+    image = background(False, (440, 280))
+    icon = Image.open(os.path.join(ROOT, 'extension', 'icons', 'icon-128.png')).convert('RGBA')
+    image.paste(icon, (34, 76), icon)
+    draw = ImageDraw.Draw(image)
+    name = 'Offline Authenticator'
+    line = 'Codes in one click. Offline.'
+    draw.text((182, 100), name, font=font('en', 22, True, name), fill=(31, 35, 41))
+    draw.text((182, 138), line, font=font('en', 17, False, line), fill=(90, 98, 110))
+    image.save(os.path.join(STORE, 'store-tile.png'), optimize=True)
+    print('wrote store-tile.png')
 
 
 def compose(target, names, title, lines, language='en', dark=False):
@@ -131,25 +145,25 @@ def readme_picture():
 CAPTIONS = {
     'en': [
         ('store-1-codes', ['popup-list'], 'Codes in one click',
-         ['Click a row to copy its code. Type to filter.', 'Seeds are encrypted with your master password.',
+         ['Click a row to copy its code. Type to filter.', 'Secret keys are encrypted with your master password.',
           'The extension cannot connect to the network.']),
-        ('store-2-protected', ['popup-locked', 'popup-secret'], 'Locked by default',
-         ['The master password opens the vault. Showing a seed asks for it again.',
+        ('store-2-protected', ['popup-locked', 'popup-secret'], 'Protected by a master password',
+         ['The master password opens the vault. Showing a secret asks for it again.',
           'Choose when to ask: every time, after 15 minutes, or until the browser exits.']),
         ('store-3-backup', ['manage-top', 'manage-import-card'], 'Backups you can read without the extension',
          ['Encrypted backups, import, password changes and lock policies.',
-          'One permission. No account. No data collection.']),
+          'One permission. No account. Nothing leaves your device.']),
         ('store-4-setup', ['setup-1-consent', 'setup-2-password', 'setup-3-lock'], 'Set up once',
-         ['Read the disclosure, choose a master password, choose when to ask for it.',
+         ['Read what it stores, choose a master password, choose when to ask for it.',
           'Weak and common passwords are refused.']),
     ],
     'zh': [
         ('store-1-codes', ['popup-list'], '点一下，验证码就复制好了',
          ['点一行即复制，输入可以筛选。', '密钥用你的主密码加密保存。', '扩展无法连接网络。']),
-        ('store-2-protected', ['popup-locked', 'popup-secret'], '默认上锁',
+        ('store-2-protected', ['popup-locked', 'popup-secret'], '主密码保护',
          ['主密码解锁。查看密钥要再输一次主密码。', '可选每次都问、15 分钟没操作后、或直到退出浏览器。']),
         ('store-3-backup', ['manage-top', 'manage-import-card'], '备份不依赖扩展也能读',
-         ['加密备份、导入、修改密码、锁定策略。', '只有一个权限，不需要账号，不收集数据。']),
+         ['加密备份、导入、修改密码、锁定策略。', '只有一个权限，不需要账号，数据不离开设备。']),
         ('store-4-setup', ['setup-1-consent', 'setup-2-password', 'setup-3-lock'], '只需设置一次',
          ['先看说明，再设主密码，最后选什么时候问密码。', '太弱或太常见的密码会被拒绝。']),
     ],
@@ -165,6 +179,7 @@ def main():
         for target, names, title, lines in entries:
             compose(target + suffix, [name + suffix for name in names], title, lines, language)
     compose('store-5-dark', ['dark-popup-list'], 'Light and dark', ['Follows the appearance of your system.'], 'en', dark=True)
+    tile()
     readme_picture()
 
 

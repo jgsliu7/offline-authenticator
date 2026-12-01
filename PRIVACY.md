@@ -1,7 +1,7 @@
 # Privacy policy
 
 *Applies to Offline Authenticator, the browser extension in this repository. Last changed on
-2026-12-01.*
+2026-12-01. [中文版](PRIVACY.zh-CN.md)*
 
 ## The short version
 
@@ -10,13 +10,13 @@ from it. Your data stays on your device, encrypted.
 
 ## What the extension stores
 
-- The seeds of your authenticator accounts and the names you give them, encrypted with your master
-  password, in the extension's local storage on your device.
+- The secret keys (the seeds) of your authenticator accounts and the names you give them, encrypted
+  with your master password, in the extension's local storage on your device.
 - Your settings: the lock policy, and whether you have exported a backup.
 - While the vault is unlocked, the key that decrypts it, in the browser's memory only. It is gone
   when the browser exits or the extension is reloaded, disabled or updated.
 
-The seeds are "authentication information" in the sense of the Chrome Web Store User Data Policy,
+The secret keys are "authentication information" in the sense of the Chrome Web Store User Data Policy,
 and a name is "personally identifiable information" when you put an e-mail address or a user name in
 it. The extension handles both on your device only.
 
@@ -37,7 +37,7 @@ any website.
 
 When you export a backup, a file encrypted with your master password is saved to your downloads
 folder. It is yours: the extension has no say in where it goes after that. The file contains every
-seed, so keep it as carefully as the extension itself.
+secret key, so keep it as carefully as the extension itself.
 
 ## Uninstalling
 
@@ -54,4 +54,5 @@ API and calls none.
 ## Changes
 
 If this policy changes, the new version is published in this repository with a new version of the
-extension, and the extension's listing states what changed.
+extension, the extension's listing states what changed, and the extension itself tells you in the
+popup the next time you open it, before the change takes effect.

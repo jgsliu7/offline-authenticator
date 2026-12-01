@@ -10,7 +10,7 @@ Usage::
 
     recover.py show <vault.json> [--password-stdin] [--codes] [--secrets] [--json]
     recover.py create <out.json> --accounts <accounts.json> [--password-stdin]
-                      [--iterations N]
+                      [--iterations N] [--force]
 
 Exit codes::
 
@@ -24,7 +24,9 @@ The password is read with getpass unless ``--password-stdin`` is given, in which
 one line is read from standard input.  It is normalized to NFC and encoded as UTF-8
 before use.  Nothing here ever prints the password, the derived key or key bytes.
 ``show`` does every cheap structural check on the file before it asks for the password,
-so a malformed file never costs a PBKDF2 run.
+so a malformed file never costs a PBKDF2 run.  ``create`` does not replace an existing file
+unless ``--force`` is given, and refuses a master password under 8 characters, as the
+extension does.
 """
 
 import argparse
@@ -39,6 +41,7 @@ import re
 import secrets
 import struct
 import sys
+import tempfile
 import time
 import unicodedata
 
@@ -62,6 +65,8 @@ DEFAULT_ITERATIONS = 3_100_000
 MIN_DATA_LEN = TAG_LEN + 1          # ciphertext (>= 0 bytes) || tag
 MAX_DATA_LEN = 1_048_576
 MAX_ACCOUNTS = 1000
+MAX_INPUT_BYTES = 4 * 1_048_576     # the largest file that is read at all
+MIN_PASSWORD_CHARS = 8
 
 ALGORITHMS = ('SHA-1', 'SHA-256', 'SHA-512')
 _HASHES = {'SHA-1': hashlib.sha1, 'SHA-256': hashlib.sha256, 'SHA-512': hashlib.sha512}
@@ -76,7 +81,14 @@ _B32_VALUES = {c: i for i, c in enumerate(B32_ALPHABET)}
 _B32_RE = re.compile(r'[A-Z2-7]+')
 _B64_RE = re.compile(r'[A-Za-z0-9+/]*={0,2}')
 _ID_RE = re.compile(r'[A-Za-z0-9_-]{1,64}')
-_WS_RE = re.compile(r'\s+')
+# Whitespace as JavaScript's ``\s`` defines it, U+FEFF included, so that the two implementations
+# trim and strip the same characters.
+_JS_WS = '\u0009-\u000d\u0020\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff'
+_WS_RE = re.compile('[' + _JS_WS + ']+')
+_TRIM_RE = re.compile('^(?:[' + _JS_WS + ']+)|(?:[' + _JS_WS + ']+)$')
+# Control characters and the marks that change the writing direction have no place in a name:
+# an imported file could use one to pass an issuer off as another.
+_CONTROL_RE = re.compile('[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]')
 _UPPER = str.maketrans('abcdefghijklmnopqrstuvwxyz', 'ABCDEFGHIJKLMNOPQRSTUVWXYZ')
 _MISSING = object()
 
@@ -446,7 +458,7 @@ def canonicalize_secret(raw, where, error):
     """
     if not isinstance(raw, str):
         raise error(f'{where}: secret must be a string')
-    s = _WS_RE.sub('', raw).translate(_UPPER).rstrip('=')
+    s = _WS_RE.sub('', raw).translate(_UPPER).replace('=', '').replace('-', '')
     if _B32_RE.fullmatch(s) is None:
         raise error(f'{where}: secret is not valid Base32 (letters A-Z and digits 2-7 only)')
     canonical = base32_encode(base32_decode(s))
@@ -536,7 +548,7 @@ def normalize_account(entry, idx, seen_ids, error, for_writer=False):
     name = entry.get('name')
     if not isinstance(name, str):
         raise error(f'{where}: name is missing or not a string')
-    stripped = name.strip()
+    stripped = _TRIM_RE.sub('', name)
     if stripped != name and not for_writer:
         # The format wants stored names without surrounding whitespace. A recovery tool trims
         # instead of refusing, but says so.
@@ -544,6 +556,8 @@ def normalize_account(entry, idx, seen_ids, error, for_writer=False):
     name = stripped
     if not 1 <= len(name) <= 80:
         raise error(f'{where}: name has an invalid length (1 to 80 characters once trimmed)')
+    if _CONTROL_RE.search(name):
+        raise error(f'{where}: name contains a control character')
     out['name'] = name
 
     secret = entry.get('secret')
@@ -560,12 +574,16 @@ def normalize_account(entry, idx, seen_ids, error, for_writer=False):
         issuer = default_issuer
     elif not isinstance(issuer, str) or len(issuer) > 64:
         raise error(f'{where}: issuer is invalid (a string of at most 64 characters)')
+    elif _CONTROL_RE.search(issuer):
+        raise error(f'{where}: issuer contains a control character')
     out['issuer'] = issuer
     account = entry.get('account', _MISSING)
     if account is _MISSING or account is None or account == '':
         account = default_account
     elif not isinstance(account, str) or len(account) > 128:
         raise error(f'{where}: account is invalid (a string of at most 128 characters)')
+    elif _CONTROL_RE.search(account):
+        raise error(f'{where}: account contains a control character')
     out['account'] = account
 
     algorithm = entry.get('algorithm', 'SHA-1')
@@ -579,6 +597,8 @@ def normalize_account(entry, idx, seen_ids, error, for_writer=False):
     if added is not _MISSING and added is not None and added != '':
         if not isinstance(added, str) or len(added) > 32:
             raise error(f'{where}: added is invalid (a string of at most 32 characters)')
+        if _CONTROL_RE.search(added):
+            raise error(f'{where}: added contains a control character')
         out['added'] = added
     return out
 
@@ -600,7 +620,7 @@ def validate_payload(plaintext):
         raise PayloadError('The decrypted content is not UTF-8 text') from None
     try:
         obj = loads_strict(text)
-    except ValueError:
+    except (ValueError, RecursionError):
         raise PayloadError('The decrypted content is not valid JSON') from None
     accounts = validate_accounts_container(obj, PayloadError)
     seen = set()
@@ -637,7 +657,7 @@ def parse_vault(raw):
         raise FormatError('The file is not UTF-8 text') from None
     try:
         obj = loads_strict(text)
-    except ValueError:
+    except (ValueError, RecursionError):
         raise FormatError('The file is not valid JSON') from None
     if not isinstance(obj, dict):
         raise FormatError('The file is not a JSON object')
@@ -738,9 +758,12 @@ def build_vault(accounts, password_bytes, iterations=DEFAULT_ITERATIONS, salt=No
 def _read_file(path):
     try:
         with open(path, 'rb') as f:
-            return f.read()
+            data = f.read(MAX_INPUT_BYTES + 1)
     except OSError as e:
         raise UsageError(f'Cannot read {path}: {e.strerror or type(e).__name__}') from None
+    if len(data) > MAX_INPUT_BYTES:
+        raise UsageError(f'{path} is larger than {MAX_INPUT_BYTES // 1_048_576} MB')
+    return data
 
 
 def _count(n, singular):
@@ -754,9 +777,9 @@ def _write_file(path, text, force=False):
     """
     if not force and os.path.exists(path):
         raise UsageError(f'{path} exists already; pass --force to replace it')
-    tmp = f'{path}.tmp.{os.getpid()}'
+    directory, name = os.path.split(path)
     try:
-        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        fd, tmp = tempfile.mkstemp(dir=directory or '.', prefix=name + '.tmp.')   # 0o600, and a name of its own
         with os.fdopen(fd, 'w', encoding='utf-8') as f:
             f.write(text)
         os.replace(tmp, path)
@@ -796,8 +819,8 @@ def read_password(from_stdin, confirm=False):
             raise UsageError('No password entered') from None
         if confirm and password != again:
             raise UsageError('The two passwords differ')
-    if confirm and password == '':
-        raise UsageError('The password must not be empty')
+    if confirm and len(password) < MIN_PASSWORD_CHARS:
+        raise UsageError(f'The master password must have at least {MIN_PASSWORD_CHARS} characters')
     return prepare_password(password)
 
 
@@ -812,7 +835,7 @@ def load_accounts_file(path):
         raise UsageError(f'{path} is not UTF-8 text') from None
     try:
         obj = loads_strict(text)
-    except ValueError:
+    except (ValueError, RecursionError):
         raise UsageError(f'{path} is not valid JSON') from None
     if isinstance(obj, dict):
         accounts = validate_accounts_container(obj, UsageError)

@@ -21,8 +21,10 @@ await guard('static', async () => {
   check('the manifest is version 3 and has a version number', manifest.manifest_version === 3 && /^\d+\.\d+\.\d+$/.test(manifest.version));
   check('the extension asks for the storage permission and nothing else', JSON.stringify(manifest.permissions) === '["storage"]', manifest.permissions);
   const csp = (manifest.content_security_policy || {}).extension_pages || '';
-  check('the content security policy allows scripts only from the extension, and no connections at all',
-    csp.includes("script-src 'self'") && csp.includes("object-src 'self'") && csp.includes("connect-src 'none'"), csp);
+  // Compared in full: a looser policy, or one directive added, must not pass unnoticed. Nothing may
+  // load from anywhere, connect anywhere, post a form, or be based anywhere but the extension itself.
+  check('the content security policy allows only the extension\'s own scripts and styles, and nothing from anywhere else',
+    csp === "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'", csp);
   check('no background worker, content script or host permission is declared', !manifest.background && !manifest.content_scripts && !manifest.host_permissions && !manifest.optional_host_permissions);
   check('the oldest supported Chrome has the session storage area', manifest.minimum_chrome_version === '102');
   check('the popup and every icon exist', fs.existsSync(path.join(EXT, manifest.action.default_popup))
@@ -129,7 +131,8 @@ await guard('static', async () => {
   check('the specification shows the reference vector the tests use', format.includes(VECTOR.data) && format.includes(VECTOR.ivHex) && format.includes(VECTOR.keyHex)
     && format.includes(VECTOR.plaintext) && format.includes(VECTOR.otherKeyHex));
   check('the license is Apache 2.0', /^(\n|\r\n)?\s*Apache License\s+Version 2\.0/.test(read('LICENSE')) && read('LICENSE').length > 10000);
-  for (const file of ['README.md', 'SECURITY.md', 'PRIVACY.md', 'CONTRIBUTING.md', 'CHANGELOG.md', 'THIRD_PARTY_NOTICES.md']) {
+  for (const file of ['README.md', 'README.zh-CN.md', 'SECURITY.md', 'PRIVACY.md', 'PRIVACY.zh-CN.md', 'CONTRIBUTING.md', 'CHANGELOG.md',
+    'THIRD_PARTY_NOTICES.md', 'docs/STORE_LISTING.md']) {
     check(`${file} exists and is not a stub`, fs.existsSync(path.join(ROOT, file)) && read(file).trim().length > 300);
   }
   const tests = fs.readdirSync(path.join(ROOT, 'tests')).filter((name) => name.endsWith('.mjs'));

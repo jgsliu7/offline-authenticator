@@ -122,7 +122,15 @@ full-width `：`): the part before it is the issuer, the part after it is the ac
 without a colon is shown with an empty issuer and the whole `name` as the account.
 
 A writer trims a name before storing it. A reader rejects a stored name with surrounding whitespace
-as a corrupted file. A recovery tool may trim it instead, but must say so.
+as a corrupted file. A recovery tool may trim it instead, but must say so. Whitespace here is what
+JavaScript's `String.prototype.trim()` removes (the set of its `\s`, which includes U+FEFF); the two
+implementations in this repository trim exactly that set.
+
+None of the text fields (`name`, `issuer`, `account`, `added`) may contain a control character
+(U+0000 to U+001F, U+007F to U+009F) or a mark that changes the writing direction (U+202A to U+202E,
+U+2066 to U+2069). A writer refuses such text. A reader rejects a file that holds it as corrupted:
+there is no reason for a name to contain these, and an imported file could use one to pass an
+issuer off as another.
 
 ### The secret
 
@@ -135,7 +143,10 @@ as a corrupted file. A recovery tool may trim it instead, but must say so.
   can be, provided the unused bits of its last character are zero. Secrets of 20 or 26 characters are
   common and perfectly valid.
 - A writer produces canonical secrets: decode whatever the user pasted, which drops a last character
-  that carries no data as well as leftover bits shorter than five, then encode again.
+  that carries no data as well as leftover bits shorter than five, then encode again. Before decoding
+  it removes whitespace (the set defined in section 4), `=` and `-`, and lower-case letters are
+  accepted. The limits of 16 to 128 characters apply to the result, so a 129-character input whose
+  last character carries no data is a 128-character secret.
 - A reader rejects a non-canonical secret as a corrupted file. A recovery tool may show it but must
   warn.
 
@@ -246,7 +257,8 @@ otpauth://totp/<label>?secret=<secret>[&issuer=<issuer>][&algorithm=<algorithm>]
 ```
 
 - `<label>` is percent-encoded and conventionally `Issuer:account`; the part before the first colon is
-  the issuer unless the `issuer` parameter says otherwise.
+  the issuer unless the `issuer` parameter says otherwise. It is trimmed after decoding, and the
+  rules for `name` in section 4 apply to it, as the rules for `issuer` do to the `issuer` parameter.
 - `<algorithm>` is `SHA1` (the default), `SHA256` or `SHA512`, mapped to `SHA-1`, `SHA-256`, `SHA-512`.
 - `hotp` URIs are not supported and are rejected.
 

@@ -20,6 +20,7 @@ import random
 import re
 import secrets
 import shutil
+import stat
 import struct
 import subprocess
 import sys
@@ -552,6 +553,12 @@ class TestBase32Secret(unittest.TestCase):
         self.assertEqual(R.base32_decode(SECRET_20), b'12345678901234567890')
         self.assertEqual(R.base32_encode(b'12345678901234567890'), SECRET_20)
 
+    def test_writer_accepts_dashes_padding_and_lower_case(self):
+        # What a user may paste: lower case, whitespace, "=" or "-" padding, as the extension takes it.
+        self.assertEqual(R.canonicalize_secret(' ' + SECRET_20.lower() + '====', 'x', ValueError), SECRET_20)
+        self.assertEqual(R.canonicalize_secret('-' + SECRET_20 + '-', 'x', ValueError), SECRET_20)
+        self.assertEqual(R.canonicalize_secret('\ufeff' + SECRET_20 + '\u3000', 'x', ValueError), SECRET_20)
+
     def test_canonical_multiples_of_eight(self):
         for secret in (SECRET_20, 'JBSWY3DPEHPK3PXP', 'GEZDGNBVGY3TQOJQ', 'A' * 16, 'Z' * 128):
             self.assertTrue(R.is_canonical_secret(secret), secret)
@@ -699,6 +706,32 @@ class TestPayloadValidation(unittest.TestCase):
             account = R.validate_payload(payload_bytes([{'id': 'a', 'name': '  bob \t', 'secret': SECRET_20}]))[0]
         self.assertEqual(account['name'], 'bob')
         self.assertIn('surrounding whitespace', stderr.getvalue())
+
+    def test_whitespace_is_what_javascript_trim_removes(self):
+        # U+FEFF is whitespace to JavaScript's trim(), and so to the extension; Python's strip()
+        # says otherwise. The tool follows the extension.
+        stderr = io.StringIO()
+        with contextlib.redirect_stderr(stderr):
+            account = R.validate_payload(payload_bytes([{'id': 'a', 'name': '\ufeffbob', 'secret': SECRET_20}]))[0]
+        self.assertEqual(account['name'], 'bob')
+        self.assertIn('surrounding whitespace', stderr.getvalue())
+        written = R.normalize_account({'id': 'a', 'name': '\ufeffbob', 'secret': SECRET_20}, 1, set(),
+                                      R.UsageError, for_writer=True)
+        self.assertEqual(written['name'], 'bob')
+
+    def test_control_characters_are_refused_in_every_text_field(self):
+        # Line breaks, control characters and the marks that change the writing direction would
+        # let an imported file pass one issuer off as another. Reader and writer refuse them alike.
+        for field in ('name', 'issuer', 'account', 'added'):
+            for bad in ('a\nb', 'a\x00b', 'a\tb', '\u202eb', 'a\u2066b', 'a\x7fb', 'a\x85b'):
+                with self.subTest(field=field, bad=repr(bad)):
+                    entry = valid_account(**{field: bad})
+                    with self.assertRaises(R.PayloadError):
+                        R.validate_payload(payload_bytes([entry]))
+                    with self.assertRaises(R.UsageError):
+                        R.normalize_account(dict(entry, id='a1'), 1, set(), R.UsageError, for_writer=True)
+        kept = R.validate_payload(payload_bytes([valid_account(name='\u817e\u8baf\u4e91 alice:bob')]))[0]['name']
+        self.assertEqual(kept, '\u817e\u8baf\u4e91 alice:bob')
 
     def test_null_or_empty_optional_text_means_not_set(self):
         # Section 4: for issuer, account and added, null and "" are the same as an absent field.
@@ -1148,6 +1181,37 @@ class TestCLI(unittest.TestCase):
         code, out, err = self.show(vault=created)
         self.assertEqual(code, 0, err)
         self.assertRegex(out, r'(?m)^1 account\r?$')
+
+    def test_create_refuses_a_short_master_password(self):
+        (code, out, err), _ = self.create(EXAMPLE_ACCOUNTS, 'short.json', 'short', 1000000)
+        self.assertEqual(code, 2, out + err)
+        self.assertIn('at least 8 characters', err)
+        # Reading takes any password: a short one is simply wrong, which is exit 3.
+        code, out, err = run_cli('show', self.vault, '--password-stdin', stdin='x\n')
+        self.assertEqual(code, 3, err)
+
+    def test_show_refuses_a_file_that_is_too_large(self):
+        big = self.path('big.json')
+        with open(big, 'wb') as f:
+            f.write(b' ' * (R.MAX_INPUT_BYTES + 1))
+        code, out, err = run_cli('show', big, '--password-stdin', stdin='x\n')
+        self.assertEqual(code, 2, err)
+        self.assertIn('larger than', err)
+
+    def test_deeply_nested_json_is_refused_not_a_crash(self):
+        deep = self.path('deep.json')
+        with open(deep, 'w', encoding='utf-8') as f:
+            f.write('[' * 100000 + ']' * 100000)
+        code, out, err = run_cli('show', deep, '--password-stdin', stdin='x\n')
+        self.assertEqual(code, 2, out + err)
+        self.assertNotIn('internal error', err)
+
+    def test_output_file_is_private_and_leaves_no_temporary_file(self):
+        (code, out, err), created = self.create(EXAMPLE_ACCOUNTS, 'private.json', TEST_PASSWORD, 1000000)
+        self.assertEqual(code, 0, err)
+        if os.name == 'posix':
+            self.assertEqual(stat.S_IMODE(os.stat(created).st_mode), 0o600)
+        self.assertFalse([name for name in os.listdir(self.tmp) if '.tmp.' in name])
 
     # -- exit codes -----------------------------------------------------------
 

@@ -220,6 +220,12 @@ await guard('vault', async () => {
   check('something that is not otpauth is refused', V.parseOtpauth('https://example.com/?secret=' + SEED10).error === 'importBadLink');
   check('garbage is refused', V.parseOtpauth('nonsense').error === 'importBadLink');
   check('otpauth data passes account validation', (() => { try { V.normalizeAccount(Object.assign({ id: 'x' }, V.parseOtpauth(link).data)); return true; } catch (e) { return false; } })());
+  check('a label with spaces around it is trimmed', V.parseOtpauth('otpauth://totp/%20GitHub%3Aalice%20?secret=' + SEED10).data.name === 'GitHub:alice');
+  check('a label that is too long is refused as a name problem, not as a corrupt file', V.parseOtpauth('otpauth://totp/' + 'x'.repeat(81) + '?secret=' + SEED10).error === 'nameInvalid');
+  check('a label with a line break or a direction mark is refused as such', V.parseOtpauth('otpauth://totp/a%0Ab?secret=' + SEED10).error === 'nameHasControlChars'
+    && V.parseOtpauth('otpauth://totp/%E2%80%AEevil?secret=' + SEED10).error === 'nameHasControlChars');
+  check('an issuer parameter is held to the same rules', V.parseOtpauth('otpauth://totp/x?secret=' + SEED10 + '&issuer=' + 'y'.repeat(65)).error === 'nameInvalid'
+    && V.parseOtpauth('otpauth://totp/x?secret=' + SEED10 + '&issuer=a%09b').error === 'nameHasControlChars');
 
   // ---- the plaintext list of version 1.x
   const legacy = [
@@ -265,7 +271,26 @@ await guard('vault', async () => {
       refused === 'the vault was changed elsewhere' && (await S.getVault()).data === elsewhere.data);
     check('with the current vault as the basis, the same write goes through',
       (await V.open(key, await S.writeAccounts(key, elsewhere, [alice, carol, bob]))).payload.accounts.length === 3);
+    // A password change builds a vault of its own; it takes the current vault as its basis as well.
+    const basis = await S.getVault();   // what the page read before it started
+    const third = await S.storeAccounts(key, [alice, carol], salt, 1000000);   // another page writes first
+    const refusedChange = await S.createVault(VECTOR_PASSWORD, [bob], basis).then(() => null, (e) => e.message);
+    check('a new vault based on one that another page has replaced is refused, and that page\'s accounts stay',
+      refusedChange === S.CHANGED_MESSAGE && (await S.getVault()).data === third.data);
+    const replaced = await S.createVault(VECTOR_PASSWORD, [alice, carol, bob], third);
+    check('with the current vault as the basis, the new vault is written',
+      S.wasWrittenHere(JSON.parse(JSON.stringify(replaced.vault))) && (await V.open(replaced.key, await S.getVault())).payload.accounts.length === 3);
   }
+
+  // ---- names: no line breaks, no control characters, no marks that change the writing direction
+  for (const [field, bad] of [['name', 'GitHub\nalice'], ['name', 'a\u0000b'], ['name', '\u202eevil'], ['name', 'GitHub\u2066alice'],
+    ['issuer', 'Git\u0001Hub'], ['account', 'al\tice'], ['added', '2026\u007f']]) {
+    const input = account();
+    input[field] = bad;
+    check(`${field} holding ${JSON.stringify(bad)} is refused as corrupt`, outcome(() => V.normalizeAccount(input)) === 'CORRUPT');
+  }
+  check('a name with spaces, a colon and non-Latin letters is fine', (() => { try { V.normalizeAccount(account({ name: '腾讯云 alice:bob' })); return true; } catch (e) { return false; } })());
+  check('hasControlCharacters sees the direction mark, and not ordinary text', V.hasControlCharacters('a\u202eb') && !V.hasControlCharacters('alice:bob 腾讯云'));
 
   // ---- identifiers
   check('a new id has the allowed shape', /^[0-9a-f]{16}$/.test(V.newId()));

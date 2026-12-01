@@ -1,12 +1,12 @@
 {
   "extName": { "message": "离线验证器" },
-  "extDescription": { "message": "工具栏里的一点即取动态验证码。主密码加密保存，完全离线，不需要账号，不收集数据。" },
+  "extDescription": { "message": "工具栏里的动态验证码，主密码加密保存。完全离线：不需要账号，数据不离开你的设备。" },
   "extShortName": { "message": "离线验证器" },
 
   "setupTitle": { "message": "开始之前" },
   "consentBody": { "message": "本扩展把验证器密钥和账号名加密保存在这台设备上，加密用的是你自己设定的主密码。" },
   "consentPoint1": { "message": "所有数据都只留在这台设备上。扩展无法连接网络。" },
-  "consentPoint2": { "message": "不收集、不追踪、不向任何人发送任何数据。" },
+  "consentPoint2": { "message": "数据不离开这台设备。没有统计、追踪和广告。" },
   "consentPoint3": { "message": "没有账号，也不需要登录。" },
   "consentAccept": { "message": "同意并继续" },
   "privacyLink": { "message": "隐私政策" },
@@ -45,7 +45,7 @@
   "vaultMalformed": { "message": "这个文件不是有效的保险库。" },
   "vaultDamaged": { "message": "主密码不对，或者文件被改动过。" },
   "vaultCorrupt": { "message": "文件能读出来，但里面的内容不合法。" },
-  "errorGeneric": { "message": "出了点问题。" },
+  "errorGeneric": { "message": "出了点问题，请重试。" },
   "saveFailed": { "message": "保存失败，请重试。" },
 
   "searchPlaceholder": { "message": "筛选账号…" },
@@ -70,7 +70,7 @@
   "backupHint": { "message": "账号不少了，建议导出一份加密备份。" },
   "backupNow": { "message": "去备份" },
   "dismiss": { "message": "不再提醒" },
-  "clockTitle": { "message": "这组验证码还剩多少秒" },
+  "clockTitle": { "message": "30 秒周期还剩多少秒" },
 
   "back": { "message": "返回" },
   "nameLabel": { "message": "名称" },
@@ -96,7 +96,7 @@
   "secretSection": { "message": "密钥" },
   "revealIntro": { "message": "和验证码不同，密钥是永久有效的，所以查看它需要再输一次主密码。" },
   "reveal": { "message": "显示密钥" },
-  "verify": { "message": "验证" },
+  "verify": { "message": "确认" },
   "copySecret": { "message": "复制密钥" },
   "copyLink": { "message": "复制 otpauth 链接" },
   "deleteAccount": { "message": "删除账号" },
@@ -119,12 +119,12 @@
   "importPastePlaceholder": { "message": "otpauth://totp/…   每行一条" },
   "importPasteLabel": { "message": "粘贴 otpauth 链接" },
   "importParseButton": { "message": "读取粘贴的内容" },
-  "importTooLarge": { "message": "这个文件太大了。" },
-  "importUnrecognized": { "message": "读不出来。它既不是备份文件，不是账号列表，也不是 otpauth 链接。" },
+  "importTooLarge": { "message": "这个文件太大了（上限 4 MB），请换一个小一点的文件。" },
+  "importUnrecognized": { "message": "读不出来。它不是备份文件，不是账号列表，也不是 otpauth 链接。" },
   "importBadEntry": { "message": "文件里第 $1 条记录不合法。" },
   "importLine": { "message": "第 $1 行" },
   "importNeedsPassword": { "message": "这是一个备份文件。输入它的密码来读取。" },
-  "importNothingNew": { "message": "这 $1 个账号都已经在列表里了。" },
+  "importNothingNew": { "message": "没有可添加的：里面的账号都已经在列表里了。" },
   "importPreview": { "message": "将添加 $1 个账号。" },
   "importPreviewSomeNew": { "message": "将添加 $1 个账号；已在列表里、跳过 $2 个。" },
   "importMerge": { "message": "加到现有账号后面" },
@@ -139,15 +139,25 @@
   "passwordChangeButton": { "message": "修改密码" },
   "passwordChanged": { "message": "主密码已修改。" },
 
-  "lockSectionTitle": { "message": "锁定" },
+  "lockSectionTitle": { "message": "自动锁定" },
   "lockSectionIntro": { "message": "输入主密码之后，扩展保持解锁多久。" },
   "lockSaved": { "message": "已保存。" },
 
   "resetSectionTitle": { "message": "重置" },
 
   "aboutTitle": { "message": "关于" },
-  "aboutIntro": { "message": "完全离线，不需要账号，不收集数据。基于 Apache 许可证 2.0 开源。" },
+  "aboutIntro": { "message": "完全离线，不需要账号，数据不离开你的设备。基于 Apache 许可证 2.0 开源。" },
   "sourceLink": { "message": "源代码" },
   "formatLink": { "message": "备份文件格式" },
-  "recoverLink": { "message": "恢复工具（不装扩展也能读取备份）" }
+  "recoverLink": { "message": "恢复工具（不装扩展也能读取备份）" },
+
+  "copyCodeSpoken": { "message": "$1，验证码 $2，复制。" },
+  "copyCodeInvalidSpoken": { "message": "$1，密钥无效。" },
+  "lockChoicesLabel": { "message": "什么时候问主密码" },
+  "importChoicesLabel": { "message": "导入方式" },
+  "revealClipboardNote": { "message": "复制的内容会留在剪贴板里，也可能留在系统的剪贴板历史里。" },
+  "nameHasControlChars": { "message": "名称里不能有换行或控制字符。" },
+  "resetTypePrompt": { "message": "输入「删除」两个字确认" },
+  "resetWord": { "message": "删除" },
+  "vaultChangedElsewhere": { "message": "账号刚在另一个窗口里被改动过。请先看一眼列表，再重试。" }
 }

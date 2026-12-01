@@ -12,18 +12,23 @@ encrypts them.
 
 - A vault encrypted with AES-256-GCM under a master password (PBKDF2-HMAC-SHA256, 3.1 million
   iterations). [Format specification](docs/FORMAT.md).
+- Weak and common master passwords are refused, also when disguised with digits, symbols or
+  full-width letters.
 - A first-run flow: disclosure and consent, choosing the master password (weak and common passwords
   are refused), and choosing when to ask for it again.
 - Lock policies: until the browser exits, after 15 idle minutes, or every time. A lock button and
-  `Ctrl+L` / `Cmd+L`.
+  `Ctrl+L` / `Cmd+L`, which lock every window of the extension that is open.
 - Encrypted backups, and import of backups, of version 1.x `accounts.js` files and of `otpauth://`
   links.
 - Changing the master password, and resetting the extension.
-- Seeing a seed and its `otpauth://` link, after asking for the master password again.
+- Seeing a secret and its `otpauth://` link, after asking for the master password again.
+- Deleting everything takes a typed word, not two clicks.
 - Interface in English and Chinese.
 - `tools/recover.py`, which reads and creates backup files with nothing but Python.
-- A content security policy of `connect-src 'none'`: the extension cannot connect to anything.
-- Keyboard operation and screen-reader labels throughout.
+- A content security policy of `default-src 'none'`: nothing loads from anywhere but the extension
+  itself, in any way.
+- Keyboard operation and screen-reader support throughout: the code of every account is part of
+  what is read aloud.
 
 ### Removed
 

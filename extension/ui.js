@@ -1,5 +1,5 @@
 // Small helpers shared by the popup and the manage page: building the interface, translations,
-// the clipboard, and the rules for master passwords.
+// the clipboard, the rules for master passwords, and the pieces of the interface both pages have.
 (function () {
   'use strict';
 
@@ -38,9 +38,66 @@
     return el;
   }
 
-  function clear(el) {
-    el.replaceChildren();
-    return el;
+  // ---------------------------------------------------------------- messages to the user
+
+  // Says something to a screen reader. Both pages have an element with id "live" for this.
+  function announce(text) {
+    document.getElementById('live').textContent = text;
+  }
+
+  function errorBox() {
+    return h('p', { class: 'err', role: 'alert', 'data-testid': 'error' });
+  }
+
+  // An error box announces itself (it has role="alert"), so nothing is repeated in the live region.
+  function showError(box, message, focus) {
+    box.textContent = message;
+    if (focus) focus.focus();
+  }
+
+  // The message for an exception thrown by the vault or store module.
+  function failureMessage(e) {
+    const keys = { UNSUPPORTED: 'vaultUnsupported', MALFORMED: 'vaultMalformed', BAD_PASSWORD: 'vaultDamaged', CORRUPT: 'vaultCorrupt' };
+    if (e && e.message === MFA_STORE.CHANGED_MESSAGE) return t('vaultChangedElsewhere');
+    return t(keys[e && e.code] || 'errorGeneric');
+  }
+
+  // A labelled input.
+  function field(labelText, control) {
+    return h('label', { class: 'field' }, h('span', { text: labelText }), control);
+  }
+
+  function passwordInput(testId) {
+    return h('input', { type: 'password', autocomplete: 'off', spellcheck: 'false', 'data-testid': testId });
+  }
+
+  // Deleting everything takes a typed word, not two clicks: the control sits on a screen that anyone
+  // can walk up to, and there is no way back without a backup. The word differs per language.
+  function resetControl(startClass, startLabel, onConfirm) {
+    const word = t('resetWord');
+    const typed = h('input', { type: 'text', autocomplete: 'off', spellcheck: 'false', 'data-testid': 'reset-word' });
+    const matches = () => typed.value.trim().toLowerCase() === word.toLowerCase();
+    const confirm = h('button', {
+      type: 'submit', class: 'danger', 'data-testid': 'reset-confirm', disabled: true,
+      onclick: (e) => { if (!matches()) e.preventDefault(); },
+    }, t('resetConfirm'));
+    typed.addEventListener('input', () => { confirm.disabled = !matches(); });
+    const form = h('form', {
+      class: 'stack', hidden: true, 'data-testid': 'reset-form',
+      onsubmit: (e) => {
+        e.preventDefault();
+        if (matches()) onConfirm();
+      },
+    }, h('p', { class: 'note', text: t('resetWarning') }), field(t('resetTypePrompt'), typed), confirm);
+    const start = h('button', {
+      type: 'button', class: startClass, 'data-testid': 'reset-start',
+      onclick: () => {
+        start.hidden = true;
+        form.hidden = false;
+        typed.focus();
+      },
+    }, startLabel);
+    return h('div', { class: 'reset' }, start, form);
   }
 
   // ---------------------------------------------------------------- clipboard
@@ -62,7 +119,7 @@
     try {
       ok = document.execCommand('copy');
     } catch (e) {
-      ok = false;
+      // the browser refused: the caller tells the user to copy by hand
     }
     field.remove();
     return ok;
@@ -73,7 +130,10 @@
   let common = null;
   function isCommonPassword(password) {
     if (!common) common = new Set(String(globalThis.COMMON_PASSWORDS || '').split('\n'));
-    return common.has(password.normalize('NFC').toLowerCase());
+    // Compared as its letters, lower case, in a normal form: "Password1!", "password 123" and
+    // full-width letters are all the common password "password".
+    const shape = password.normalize('NFKC').toLowerCase().replace(/\P{L}/gu, '');
+    return shape.length > 0 && common.has(shape);
   }
 
   const MIN_PASSWORD_LENGTH = 8;
@@ -142,7 +202,7 @@
   // ---------------------------------------------------------------- colours
 
   const PALETTE = [
-    ['#e3ecfd', '#2457c5'], ['#e6f6ec', '#1a7f4b'], ['#fdeee3', '#b4531b'],
+    ['#e3ecfd', '#2457c5'], ['#e6f6ec', '#187545'], ['#fdeee3', '#ad4f17'],
     ['#f1e8fb', '#6d3db0'], ['#e4f3f8', '#1c6c8a'], ['#fde9ef', '#b02a5b'],
   ];
   const DARK_PALETTE = [
@@ -162,22 +222,24 @@
     return palette[hash(issuer) % palette.length];
   }
 
-  // The round badge with the first letter of the issuer.
+  // The round badge with the first letter of the issuer. The colours are set through the style
+  // object, not a style attribute: the content security policy has no room for inline styles.
   function badge(issuer) {
     const [background, color] = badgeColors(issuer);
-    return h('div', {
-      class: 'badge',
-      'aria-hidden': 'true',
-      style: 'background:' + background + ';color:' + color,
-    }, (Array.from(issuer.trim())[0] || '?').toUpperCase());
+    const el = h('div', { class: 'badge', 'aria-hidden': 'true' }, (Array.from(issuer.trim())[0] || '?').toUpperCase());
+    el.style.background = background;
+    el.style.color = color;
+    return el;
   }
 
   // ---------------------------------------------------------------- pages
 
+  const SOURCE = 'https://github.com/jgsliu7/offline-authenticator';
+  const PRIVACY = language().toLowerCase().startsWith('zh') ? 'PRIVACY.zh-CN.md' : 'PRIVACY.md';
   const LINKS = {
-    source: 'https://github.com/jgsliu7/offline-authenticator',
-    privacy: 'https://github.com/jgsliu7/offline-authenticator/blob/main/PRIVACY.md',
-    format: 'https://github.com/jgsliu7/offline-authenticator/blob/main/docs/FORMAT.md',
+    source: SOURCE,
+    privacy: SOURCE + '/blob/main/' + PRIVACY,
+    format: SOURCE + '/blob/main/docs/FORMAT.md',
   };
 
   function openManagePage() {
@@ -209,7 +271,8 @@
   }
 
   globalThis.MFA_UI = {
-    t, language, h, clear, copyText, passwordProblem, MIN_PASSWORD_LENGTH, formatCode,
+    t, language, h, announce, errorBox, showError, failureMessage, field, passwordInput, resetControl,
+    copyText, passwordProblem, formatCode,
     accountOptions, accountLabels, accountTitle, otpauthLink, nowText, badge, openManagePage, version,
     LINKS, icon,
   };

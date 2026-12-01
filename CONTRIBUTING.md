@@ -18,7 +18,8 @@ npm test
 ```
 
 You need Node 20 or newer, Python 3.9 or newer, and Google Chrome. `node tests/run.mjs <suite>` runs
-one suite; the list is in the [README](README.md#development).
+one suite; the list is in the [README](README.md#development). Only `tools/compose_screenshots.py`
+needs Pillow.
 
 ## Rules
 
@@ -33,7 +34,8 @@ not a setting. Do not add `fetch`, do not add a host permission, do not add remo
 `ui.js`. The linter rejects `innerHTML`; that rule is there on purpose.
 
 **Never log.** The extension does not call `console` at all. A log line is a place where a seed
-could end up.
+could end up. The lint rules include ESLint's recommended set, which catches a misspelt variable
+before it becomes a bug; keep them clean.
 
 **Validate everything that comes from outside.** Anything read from storage or from a file goes
 through `vault.js`. Add a rule there if you add a field.
@@ -66,9 +68,12 @@ licensed under the Apache-2.0 licence of the repository.
 
 ## What would help most
 
-- Testing on Windows. The suites that need no browser already run there; the browser suites have not.
-- Reading the code. The extension was written with AI assistance and has not had an independent
-  security review. Reports of anything that looks wrong, in the crypto, the storage or the locking,
-  are the most valuable contributions there are.
+- Testing by hand. The suites run on macOS, Linux and Windows, but nobody has yet tried the
+  extension with a screen reader (NVDA or JAWS on Windows, VoiceOver on macOS), at 200% zoom, in
+  Windows High Contrast mode, in Edge or Brave, or on a slow machine. Accounts of what that was
+  like are welcome, and so are the fixes that follow from them.
+- Reading the code. The extension was written with AI assistance and has been read by independent
+  automated reviewers, but not by a security professional. Reports of anything that looks wrong, in
+  the crypto, the storage or the locking, are the most valuable contributions there are.
 - Translations. Adding a language is adding one file in `extension/_locales/` and one line in
   `tests/harness.mjs` and `tests/static.test.mjs`.

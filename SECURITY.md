@@ -19,56 +19,71 @@ expect it. You are welcome to test against your own installation and your own da
 
 ## What is protected, and what is not
 
-The extension encrypts every seed and account name with AES-256-GCM, under a 256-bit key derived
-from the master password with PBKDF2-HMAC-SHA256 (3.1 million iterations; a file's header is
-authenticated, so it cannot be lowered). See [docs/FORMAT.md](docs/FORMAT.md).
+The extension encrypts every secret key (the seed of an authenticator account) and every account
+name with AES-256-GCM, under a 256-bit key derived from the master password with PBKDF2-HMAC-SHA256
+(3.1 million iterations; a file's header is authenticated, so it cannot be lowered). See
+[docs/FORMAT.md](docs/FORMAT.md).
 
 **It protects the copies on disk.** The browser profile, its backups, a copied folder, a backup
 file that is sent to the wrong person: none of them contains anything that can be read without the
-master password. The key that decrypts the vault is kept only in Chrome's session storage, which
-lives in memory and is cleared when the browser exits, when the extension is reloaded or updated,
-and when the extension is disabled.
+master password. The key that decrypts the vault lives in Chrome's session storage, which is memory
+only (or, under the strictest lock policy, in the open page alone). It is cleared when the browser
+exits, when the extension is reloaded, updated or disabled, and at every lock.
 
 **It does not protect against:**
 
 - someone who can use your browser while the vault is unlocked. With the default lock policy that
   is as long as the browser runs; the manage page lets you choose to lock after 15 idle minutes or
-  every time. Lock your screen when you leave.
+  every time. Locking, with the lock button or with `Ctrl+L` / `Cmd+L`, takes effect in every page
+  of the extension that is open. Lock your screen when you leave.
 - malware already running as you on the same device. It can read memory, take screenshots and watch
   the clipboard once the vault is unlocked.
 - other browser extensions you install. They cannot read this extension's storage, but one with
   debugging privileges can attach to its pages. Install few.
 - clipboard managers, and clipboard histories that sync to the cloud. A code you copied stays
-  there until something else is copied.
+  there until something else is copied, but it expires within thirty seconds. A secret copied from
+  the edit screen does not expire: that screen says so, and it is the only place where the extension
+  puts a secret on the clipboard.
 - hibernation files and crash dumps, which may contain memory.
-- a weak master password. The extension refuses passwords under 8 characters and the ten thousand
-  most common ones. The real defence is the cost of the key derivation and the strength of your
-  password: use a long phrase.
+- a weak master password. The extension refuses passwords under 8 characters, and those on a list of
+  ten thousand common passwords, also when they are disguised with digits, symbols or full-width
+  letters. The real defence is the cost of the key derivation and the strength of your password:
+  use a long phrase.
 - the fundamental point that keeping the second factor in the browser you log in from keeps both
   factors in one place. Use a separate device for accounts where that matters.
 
 ## How the extension is built
 
-- The content security policy is `script-src 'self'; object-src 'self'; connect-src 'none'`. The
-  extension cannot make a network request, even by mistake.
+- The content security policy is `default-src 'none'; script-src 'self'; style-src 'self';
+  connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'`. Nothing can be loaded
+  from anywhere but the extension itself, in any way, even by mistake. The `extension` test suite
+  checks that both a `fetch` and an image load are blocked.
 - One permission, `storage`. No content scripts, no host permissions, no background worker, no
   remote code, no third-party libraries.
 - Every piece of text is added to the page with `textContent` or `createElement`; the lint rules
   reject `innerHTML`. The extension never writes to the console.
 - Everything read from a file is validated before any expensive work: the format, the version, the
-  key derivation parameters, the size, and every field of every account after decryption.
-- Seeing a seed, replacing the account list and exporting a backup each ask for the master password
-  again.
-- The tests check that no plaintext secret ever reaches the browser profile, and that Node's own
-  crypto and an independently written Python tool agree with the extension byte for byte.
+  key derivation parameters, the size, and every field of every account after decryption. A name
+  may not contain line breaks, control characters or the marks that change the writing direction,
+  so that an imported file cannot pass one issuer off as another.
+- Seeing a secret, replacing the account list and exporting a backup each ask for the master
+  password again. Deleting everything takes a typed word, not two clicks.
+- When two pages write at once, a write is refused if another page changed the vault in the
+  meantime. Nothing is overwritten silently.
+- The tests check that no plaintext secret is ever written to the extension's storage, that a lock
+  made in one page reaches a page that is open (for every lock policy), and that Node's own crypto
+  and an independently written Python tool agree with the extension byte for byte.
 
 ## Known limitations
 
 - PBKDF2 is not memory-hard. Argon2id would resist specialised hardware better, but the browser's
   WebCrypto does not offer it, and using it would mean adding a third-party library. The iteration
   count is five times OWASP's recommendation.
-- A removed value may linger in Chrome's storage files until Chrome compacts them. A backup made
-  before the extension was encrypted keeps whatever it captured.
-- So far the extension has been tested automatically only: on macOS and on Linux, with recent
-  versions of Chrome. It has not been tested on Windows, and it has not had an independent security
-  audit. See [CONTRIBUTING.md](CONTRIBUTING.md) for how to help with both.
+- A removed value may linger in Chrome's storage files until Chrome compacts them. After a password
+  change, the previous ciphertext can stay there for a while, and it still opens with the previous
+  password. A backup made before the extension was encrypted keeps whatever it captured.
+- The suites run on every push, on macOS, Linux and Windows, against the Chrome of the GitHub
+  Actions runners. Nothing has been tried by hand with a screen reader, in high-contrast mode, in
+  Edge or another Chromium browser, or on a slow machine. The code has been read by independent
+  automated reviewers, one of them set to break the cryptographic implementation, but it has not
+  been audited by a security professional. See [CONTRIBUTING.md](CONTRIBUTING.md) for how to help.

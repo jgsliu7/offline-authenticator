@@ -80,7 +80,6 @@ const KEYS = {
   Enter: ['Enter', 13], Escape: ['Escape', 27], Tab: ['Tab', 9], Space: [' ', 32],
   ArrowDown: ['ArrowDown', 40], ArrowUp: ['ArrowUp', 38], Backspace: ['Backspace', 8],
 };
-
 // One page.
 export class Page {
   // ownsConnection: the connection exists only for this page (a page-level WebSocket), so closing
@@ -166,10 +165,15 @@ export class Page {
     await sleep(80);
   }
 
+  // A named key ('Enter', 'ArrowDown', ...) or one letter ('L'). A letter arrives as a real
+  // keyboard would send it: the character in `key`, the physical key in `code`.
   async press(key, modifiers = 0) {
-    const [name, code] = KEYS[key] || [key, key.charCodeAt(0)];
-    await this.send('Input.dispatchKeyEvent', { type: 'keyDown', key: name, code: name === ' ' ? 'Space' : name, windowsVirtualKeyCode: code, modifiers });
-    await this.send('Input.dispatchKeyEvent', { type: 'keyUp', key: name, code: name === ' ' ? 'Space' : name, windowsVirtualKeyCode: code, modifiers });
+    const letter = /^[A-Z]$/.test(key);
+    const [name, vk] = KEYS[key] || [letter ? key.toLowerCase() : key, key.toUpperCase().charCodeAt(0)];
+    const code = letter ? 'Key' + key : (name === ' ' ? 'Space' : name);
+    const event = { key: name, code, windowsVirtualKeyCode: vk, modifiers };
+    await this.send('Input.dispatchKeyEvent', { type: 'keyDown', ...event });
+    await this.send('Input.dispatchKeyEvent', { type: 'keyUp', ...event });
     await sleep(120);
   }
 
@@ -214,17 +218,21 @@ export class Page {
 
 // ---------------------------------------------------------------- browser over the DevTools port
 
-export async function launch({ profile, port = 9333, width = 400, height = 760 } = {}) {
+// Port 0 lets Chrome pick a free port; the number is then read from the file it writes into the
+// profile folder. A fixed port would attach the tests to whatever browser happens to hold it.
+export async function launch({ profile, width = 400, height = 760 } = {}) {
   const chrome = spawn(CHROME, ['--headless=new', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check',
-    '--disable-gpu', `--remote-debugging-port=${port}`, `--window-size=${width},${height}`, 'about:blank'], { stdio: ['ignore', 'ignore', 'ignore'] });
-  const browser = { chrome, port, profile };
+    '--disable-gpu', '--remote-debugging-port=0', `--window-size=${width},${height}`, 'about:blank'], { stdio: ['ignore', 'ignore', 'ignore'] });
+  const browser = { chrome, port: 0, profile };
   let version = null;
   for (let i = 0; i < 80 && !version; i++) {
     try {
-      version = await (await fetch(`http://127.0.0.1:${port}/json/version`)).json();
+      browser.port = Number(fs.readFileSync(path.join(profile, 'DevToolsActivePort'), 'utf8').split('\n')[0]) || 0;
+      if (browser.port) version = await (await fetch(`http://127.0.0.1:${browser.port}/json/version`)).json();
     } catch (e) {
-      await sleep(250);
+      // not written yet
     }
+    if (!version) await sleep(250);
   }
   if (!version) {
     chrome.kill();
@@ -305,7 +313,8 @@ export const exists = (selector) => '!!document.querySelector(' + JSON.stringify
 export const gone = (selector) => '!' + exists(selector);
 export const visible = (selector) => exists(selector) + ' && !document.querySelector(' + JSON.stringify(selector) + ').closest("[hidden]") && document.querySelector(' + JSON.stringify(selector) + ').getClientRects().length > 0';
 export const hidden = (selector) => '!(' + visible(selector) + ')';
-export const text = (selector) => '(document.querySelector(' + JSON.stringify(selector) + ') || {}).textContent || ""';
+// Inside quotes, so that `${text(x)}.includes(...)`.waits for the text and is not always true.
+export const text = (selector) => '((document.querySelector(' + JSON.stringify(selector) + ') || {}).textContent || "")';
 export const texts = (selector) => '[...document.querySelectorAll(' + JSON.stringify(selector) + ')].map((el) => el.textContent)';
 export const count = (selector) => 'document.querySelectorAll(' + JSON.stringify(selector) + ').length';
 

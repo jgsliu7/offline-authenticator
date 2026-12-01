@@ -27,7 +27,10 @@ fs.mkdirSync(profile, { recursive: true });
 fs.mkdirSync(downloads, { recursive: true });
 const realDownloads = path.join(os.homedir(), 'Downloads');
 const listRealDownloads = () => (fs.existsSync(realDownloads) ? fs.readdirSync(realDownloads) : []);
-const realBefore = new Set(listRealDownloads());
+// Only this suite's own downloads count, and they are reported, never removed: whatever else
+// appears in the folder while the tests run belongs to the person at the keyboard.
+const OURS = /^offline-authenticator-backup-.*\.json$/;
+const realBefore = new Set(listRealDownloads().filter((name) => OURS.test(name)));
 
 // Strings that exist in plaintext only inside the vault: sample secrets and account names.
 const PRIVATE = [SEED10, SEED20, SEED32, SEED_URI, SEED_HALF20, SEED10X2, 'alice@example.com', 'bob@example.com'];
@@ -92,12 +95,12 @@ const settled = async (page) => {
   try {
     await page.until(exists(id('unlock-input')) + ' || ' + exists(ROW) + ' || ' + exists(id('setup-continue')) + ' || ' + exists('h2'));
   } catch (e) {
-    throw new Error('the page did not settle: ' + (await page.run('location.href')) + ' | ' + (await page.run('document.title')) + ' | ' + (await page.run('document.body && document.body.innerText.slice(0, 80)')));
+    throw new Error('the page did not settle: ' + (await page.run('location.href')) + ' | ' + (await page.run('document.title')) + ' | ' + (await page.run('document.body && document.body.innerText.slice(0, 80)')), { cause: e });
   }
 };
 
 async function unlockWith(page, password) {
-  await page.until(`!document.querySelector(${JSON.stringify(id('unlock'))}).disabled`);
+  await page.until(`${exists(id('unlock'))} && !document.querySelector(${JSON.stringify(id('unlock'))}).disabled`);
   await page.type(id('unlock-input'), password);
   await page.click(id('unlock'));
 }
@@ -106,6 +109,10 @@ async function unlockWith(page, password) {
 const EXPORT = 0;
 const IMPORT = 1;
 const statusOf = (page, section) => page.run(`${texts(id('status'))}[${section}]`);
+// Unlocks the page if it is locked; a page that is open already may well be unlocked.
+const ensureUnlocked = async (page, password) => {
+  if (await page.run(exists(id('unlock-input')))) await unlockWith(page, password);
+};
 const storedVault = (page) => page.run("chrome.storage.local.get('vault').then((r) => r.vault)");
 const storedAccounts = async (page, password) => opens(await storedVault(page), password);
 
@@ -137,6 +144,13 @@ await guard('extension', async () => {
   const manifest = await popup.run('chrome.runtime.getManifest()');
   check('the extension asks for exactly one permission', JSON.stringify(manifest.permissions) === '["storage"]', manifest.permissions);
   check('the network is blocked by the content security policy', (await popup.run("fetch('https://example.com').then(() => 'allowed', (e) => 'blocked')")) === 'blocked');
+  // Not only connections from scripts: nothing may be loaded from anywhere, in any way.
+  const loaded = await popup.run(`new Promise((resolve) => {
+    const timer = setTimeout(() => resolve('nothing reported'), 3000);
+    document.addEventListener('securitypolicyviolation', (e) => { clearTimeout(timer); resolve(e.effectiveDirective); }, { once: true });
+    new Image().src = 'https://example.com/offline-authenticator-test.png';
+  })`);
+  check('an image from the network is blocked as well, and reported as a violation', loaded === 'img-src', loaded);
   check('the name comes from the catalog in the browser\'s language', manifest.name === say('extName') && (await popup.run("chrome.i18n.getMessage('extName')")) === say('extName'));
   check('the first run shows the disclosure and asks for consent', (await popup.run(exists(id('setup-consent')))) && say('consentBody').length > 0);
   check('nothing private is on disk before anything was entered', (await foundOnDisk()).length === 0);
@@ -179,8 +193,9 @@ await guard('extension', async () => {
   await manage.until(visible(id('export-form')));
   await manage.type(id('export-password'), 'wrong password');
   await manage.click(id('export-confirm'));
-  await manage.until(`${text(id('export-form'))}.includes('Wrong password.')`);
-  check('export asks for the master password and refuses a wrong one', (await manage.run(visible(id('export-form')))) && (await manage.run(hidden(id('export-start')))));
+  await manage.until(`${text(id('export-form'))}.includes(${JSON.stringify(say('wrongPassword'))})`);
+  check('export asks for the master password and refuses a wrong one, and downloads nothing',
+    (await manage.run(visible(id('export-form')))) && (await manage.run(hidden(id('export-start')))) && fs.readdirSync(downloads).length === 0);
   await manage.type(id('export-password'), MASTER);
   await manage.click(id('export-confirm'));
   const backupPath = await downloadedBackup();
@@ -220,8 +235,9 @@ await guard('extension', async () => {
   await manage.until(exists(id('import-password')));
   await manage.type(id('import-password'), 'wrong');
   await manage.click(id('import-decrypt'));
-  await manage.until(`${text(id('import-review'))}.includes('Wrong password.')`);
-  check('a backup file needs its own password', (await manage.run(exists(id('import-summary')))) === false);
+  await manage.until(`${text(id('import-review'))}.includes(${JSON.stringify(say('wrongPassword'))})`);
+  check('a backup file needs its own password: no preview, no change', (await manage.run(exists(id('import-summary')))) === false
+    && (await statusOf(manage, IMPORT)) === '' && (await storedAccounts(manage, MASTER)).length === 6);
   await manage.type(id('import-password'), MASTER);
   await manage.click(id('import-decrypt'));
   await manage.until(exists(id('import-nothing')));
@@ -343,6 +359,72 @@ await guard('extension', async () => {
   await unlockWith(popup, NEW_MASTER);
   await popup.until(exists(ROW));
   check('unlocking counts as activity again', (await popup.run('chrome.storage.session.get("active").then((r) => Date.now() - r.active < 60000)')));
+  // ------------------------------------------------------------------ a lock reaches every open page
+  // Pages are kept open from here on: closing and reopening proves nothing about them.
+  manage = await browser.open(manageUrl());
+  await settled(manage);
+  await ensureUnlocked(manage, NEW_MASTER);
+  await manage.until(exists(id('export-start')));
+  await manage.click(id('lock-untilExit'));
+  await manage.until(`${texts(id('status'))}[3] === ${JSON.stringify(say('lockSaved'))}`);
+  // A popup opened under this policy, so that its idea of the policy has to change later.
+  await popup.close();
+  popup = await browser.open(pageUrl());
+  await settled(popup);
+  await ensureUnlocked(popup, NEW_MASTER);
+  await popup.until(exists(ROW));
+  await popup.click(id('lock'));
+  await manage.until(exists(id('unlock-input')));
+  check('locking in the popup locks the manage page that is open', (await manage.run(count('h2'))) === 1);
+  await ensureUnlocked(manage, NEW_MASTER);
+  await manage.until(exists(id('export-start')));
+  await popup.until(exists(ROW));
+  check('unlocking in the manage page unlocks the popup that is open', (await popup.run(count(ROW))) === 3);
+  await manage.click(id('lock'));
+  await popup.until(exists(id('unlock-input')));
+  check('locking in the manage page locks the popup that is open', (await popup.run(count(ROW))) === 0);
+
+  // Idle time locks a page that stays open, and takes the key out of the session area.
+  await ensureUnlocked(popup, NEW_MASTER);
+  await popup.until(exists(ROW));
+  await manage.click(id('lock-idle15'));
+  await manage.until(`${texts(id('status'))}[3] === ${JSON.stringify(say('lockSaved'))}`);
+  await manage.run('chrome.storage.session.set({ active: Date.now() - 16 * 60 * 1000 })');
+  await popup.until(exists(id('unlock-input')), { timeout: 40000 });   // the pages look every thirty seconds
+  await manage.until(exists(id('unlock-input')), { timeout: 40000 });
+  check('after fifteen idle minutes the popup that is open locks, and the key is gone from memory',
+    (await popup.run(count(ROW))) === 0 && (await popup.run('chrome.storage.session.get("key")')).key === undefined);
+  check('and so does the manage page that is open', (await manage.run(count('h2'))) === 1);
+  // The popup was opened under another policy: it followed the change made in the manage page.
+
+  // Under "every time" the key never enters the session area, so another page learns of a lock
+  // through the lock stamp; and this page is not rebuilt every thirty seconds.
+  await ensureUnlocked(manage, NEW_MASTER);
+  await manage.until(exists(id('export-start')));
+  await manage.click(id('lock-always'));
+  await manage.until(exists(id('unlock-input')));
+  await ensureUnlocked(manage, NEW_MASTER);
+  await manage.until(exists(id('export-start')));
+  check('under the every-time policy nothing that could unlock is in the session area',
+    JSON.stringify(Object.keys(await manage.run('chrome.storage.session.get(null)'))) === JSON.stringify(['locked']));
+  await manage.click(id('export-start'));
+  await manage.until(visible(id('export-form')));
+  await manage.type(id('export-password'), 'half typed');
+  await sleep(31500);
+  check('under the every-time policy the manage page is not rebuilt while the user is typing',
+    (await manage.run(`document.querySelector(${JSON.stringify(id('export-password'))}).value`)) === 'half typed' && (await manage.run(visible(id('export-form')))));
+  await ensureUnlocked(popup, NEW_MASTER);
+  await popup.until(exists(ROW));
+  await popup.click(id('lock'));
+  await manage.until(exists(id('unlock-input')));
+  check('under the every-time policy, locking the popup locks the manage page that is open', (await manage.run(count('h2'))) === 1);
+  await ensureUnlocked(manage, NEW_MASTER);
+  await manage.until(exists(id('export-start')));
+  await manage.click(id('lock-untilExit'));
+  await manage.until(`${texts(id('status'))}[3] === ${JSON.stringify(say('lockSaved'))}`);
+  check('leaving the every-time policy keeps the page unlocked and puts its key into the session area',
+    (await manage.run(exists(id('export-start')))) && typeof (await manage.run('chrome.storage.session.get("key")')).key === 'string');
+  await manage.close();
 
   // ------------------------------------------------------------------ reset
   // The popup is the one that was unlocked after the idle test.
@@ -350,7 +432,13 @@ await guard('extension', async () => {
   await popup.click(id('lock'));
   await popup.until(exists(id('unlock-input')));
   await popup.click(id('reset-start'));
-  await popup.until(exists(id('reset-confirm')));
+  await popup.until(exists(id('reset-word')));
+  check('resetting waits for the typed word: the button is disabled until then',
+    (await popup.run(`document.querySelector(${JSON.stringify(id('reset-confirm'))}).disabled`)) && (await popup.run(exists(id('setup-consent')))) === false);
+  await popup.type(id('reset-word'), say('resetWord').toLowerCase() + 'x');
+  check('a wrong word keeps it disabled', (await popup.run(`document.querySelector(${JSON.stringify(id('reset-confirm'))}).disabled`)));
+  await popup.type(id('reset-word'), say('resetWord').toLowerCase());
+  await popup.until(`!document.querySelector(${JSON.stringify(id('reset-confirm'))}).disabled`);
   await popup.click(id('reset-confirm'));
   await popup.until(exists(id('setup-consent')));
   const left = await popup.run("(async () => ({ local: await chrome.storage.local.get(null), session: await chrome.storage.session.get(null) }))()");
@@ -362,10 +450,29 @@ await guard('extension', async () => {
   check('before setup the manage page says so', (await manage.run(text(id('view')))).includes(say('manageNotSetUp')));
   await manage.close();
 
+  // ------------------------------------------------------------------ the wizard's Finish, clicked twice
+  // The key is being derived between the two clicks. The second one must not start the work
+  // again with the answers gone, which wrote the default policy over the chosen one.
+  popup = await browser.open(pageUrl());
+  await settled(popup);
+  await popup.until(exists(id('setup-continue')));
+  await popup.click(id('setup-continue'));
+  await popup.until(exists(id('pw1')));
+  await popup.type(id('pw1'), MASTER);
+  await popup.type(id('pw2'), MASTER);
+  await popup.click(id('setup-continue'));
+  await popup.until(exists(id('setup-finish')));
+  await popup.click(id('lock-always'));
+  await popup.run(`(() => { const b = document.querySelector(${JSON.stringify(id('setup-finish'))}); b.click(); b.click(); })()`);
+  await popup.until(exists(id('search')));
+  check('two clicks on Finish at once keep the policy that was chosen',
+    (await popup.run("chrome.storage.local.get('prefs').then((r) => r.prefs.lockPolicy)")) === 'always');
+  check('and leave nothing in the session area', (await popup.run('chrome.storage.session.get("key")')).key === undefined);
+  await popup.close();
+
   check('no plaintext secret was ever found in the browser profile', (await foundOnDisk()).length === 0);
-  const leaked = listRealDownloads().filter((name) => !realBefore.has(name));
-  for (const name of leaked) fs.rmSync(path.join(realDownloads, name));
-  check('nothing was downloaded into the real Downloads folder', leaked.length === 0, leaked);
+  const leaked = listRealDownloads().filter((name) => OURS.test(name) && !realBefore.has(name));
+  check('no backup was downloaded into the real Downloads folder', leaked.length === 0, leaked);
   check('no exception was thrown in the extension pages', browser.connection.events.filter((event) => event.method === 'Runtime.exceptionThrown').length === 0,
     browser.connection.events.filter((event) => event.method === 'Runtime.exceptionThrown').map((event) => (event.params.exceptionDetails.exception || {}).description));
 });

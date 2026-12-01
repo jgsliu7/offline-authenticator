@@ -92,6 +92,12 @@ await guard('pages', async () => {
   await page.type(id('pw2'), 'password1');
   await page.click(id('setup-continue'));
   check('a common password is refused', (await page.run(text(id('error')))) === '这个密码在常见密码表里，换一个吧。');
+  for (const disguised of ['Password1!', 'password123!', 'ＰＡＳＳＷＯＲＤ', ' password ']) {
+    await page.type(id('pw1'), disguised);
+    await page.type(id('pw2'), disguised);
+    await page.click(id('setup-continue'));
+    check(`a common password in disguise is refused: ${disguised}`, (await page.run(text(id('error')))) === '这个密码在常见密码表里，换一个吧。' && (await page.run(exists(id('setup-finish')))) === false);
+  }
   await page.type(id('pw1'), MASTER);
   await page.type(id('pw2'), MASTER + 'x');
   await page.click(id('setup-continue'));
@@ -125,7 +131,7 @@ await guard('pages', async () => {
   check('a secret in lower case is added', (await page.run(count(ROW))) === 1 && (await page.run(text('.issuer'))) === 'GitHub' && (await page.run(text('.account'))) === 'alice');
   check('the row shows the right code', await codeIsRight(page, 0, SEED10));
   check('the footer confirms the add', (await page.run(text(id('status')))) === '已添加 GitHub alice');
-  check('the row is a keyboard-operable button with a spoken label', (await page.run(`(() => { const r = document.querySelector(${JSON.stringify(ROW)}); return r.getAttribute('role') === 'button' && r.tabIndex === 0 && r.getAttribute('aria-label') === '复制 GitHub alice 的验证码'; })()`)));
+  check('the row is a keyboard-operable button with a spoken label', (await page.run(`(() => { const r = document.querySelector(${JSON.stringify(ROW)}); return r.getAttribute('role') === 'button' && r.tabIndex === 0 && /^GitHub alice，验证码 \\d{3} \\d{3}，复制。$/.test(r.getAttribute('aria-label')); })()`)));   // the code itself is in the label, so a screen reader reads it
 
   await addAccount(page, null, 'otpauth://totp/ACME%20Co:bob@example.com?secret=' + SEED20 + '&issuer=ACME%20Co');
   check('an otpauth link fills in issuer and account', (await page.run(count(ROW))) === 2 && (await page.run(texts('.issuer'))).join('|') === 'GitHub|ACME Co' && (await page.run(texts('.account'))).join('|') === 'alice|bob@example.com');
@@ -144,6 +150,15 @@ await guard('pages', async () => {
   await page.type(id('secret'), 'otpauth://hotp/x?secret=' + SEED10);
   await page.click(id('save'));
   check('a hotp link is refused with a reason', (await page.run(text(id('error')))) === '不支持按次数计数的验证码（hotp）。');
+  for (const [link, message] of [
+    ['otpauth://totp/' + 'x'.repeat(90) + '?secret=' + SEED10, '名称的长度是 1 到 80 个字符。'],
+    ['otpauth://totp/Evil%0Aalice?secret=' + SEED10, '名称里不能有换行或控制字符。'],
+    ['otpauth://totp/Evil:alice?secret=' + SEED10 + '&issuer=%E2%80%AEevil', '名称里不能有换行或控制字符。'],
+  ]) {
+    await page.type(id('secret'), link);
+    await page.click(id('save'));
+    check(`a link whose name breaks the name rules is refused with a reason: ${message}`, (await page.run(text(id('error')))) === message && (await page.run(exists(id('search')))) === false);
+  }
   await page.click(id('back'));
   await page.until(exists(id('search')));
 
@@ -216,7 +231,7 @@ await guard('pages', async () => {
   // The shortcut locks from any view, not only while the filter box has the focus.
   await page.click(id('add-open'));
   await page.until(exists(id('secret')));
-  await page.press('l', 2);   // Ctrl+L
+  await page.press('L', 2);   // Ctrl+L
   await page.until(exists(id('unlock-input')));
   check('Ctrl+L locks from inside a form', (await page.run(exists(id('save')))) === false && (await page.run(count(ROW))) === 0);
   await unlockWith(page, MASTER);
@@ -227,8 +242,14 @@ await guard('pages', async () => {
   await page.click(id('lock'));
   await page.until(exists(id('unlock-input')));
   await page.click(id('reset-start'));
-  await page.until(exists(id('reset-confirm')));
-  check('resetting needs a second, explicit click', (await page.run(exists(id('setup-continue')))) === false);
+  await page.until(exists(id('reset-word')));
+  const confirmDisabled = () => page.run(`document.querySelector(${JSON.stringify(id('reset-confirm'))}).disabled`);
+  check('resetting asks for a typed word first, and the button is disabled until then',
+    (await confirmDisabled()) && (await page.run(exists(id('setup-continue')))) === false);
+  await page.type(id('reset-word'), '删');
+  check('the wrong word keeps the button disabled', (await confirmDisabled()));
+  await page.type(id('reset-word'), '删除');
+  await page.until(`!document.querySelector(${JSON.stringify(id('reset-confirm'))}).disabled`);
   await page.click(id('reset-confirm'));
   await page.until(exists(id('setup-continue')));
   check('resetting returns to the first screen with nothing left', (await page.run(count(ROW))) === 0 && (await page.run(exists(id('setup-consent')))));
