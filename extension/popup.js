@@ -296,7 +296,7 @@
 
   function showList(pending) {
     searchEl = h('input', {
-      type: 'text', placeholder: t('searchPlaceholder'), autocomplete: 'off', spellcheck: 'false',
+      id: 'search', type: 'text', placeholder: t('searchPlaceholder'), autocomplete: 'off', spellcheck: 'false',
       'aria-label': t('searchLabel'), 'data-testid': 'search',
     });
     emptyEl = h('div', { class: 'empty', 'data-testid': 'empty' });

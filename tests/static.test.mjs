@@ -118,6 +118,12 @@ await guard('static', async () => {
     present.every((file) => declared.includes(file)) && declared.every((file) => present.includes(file)),
     present.filter((file) => !declared.includes(file)));
 
+  // A rule for an id that no element carries is dead. The filter box lost its margins that way.
+  const stylesheet = read('extension/styles.css').replace(/\/\*[\s\S]*?\*\//g, '');
+  const idsInCss = [...new Set([...stylesheet.matchAll(/#([A-Za-z][\w-]*)/g)].map((match) => match[1]).filter((name) => !/^[\da-f]+$/i.test(name)))];
+  const idsInCode = new Set([...scripts, ...pages].flatMap((name) => [...read('extension/' + name).matchAll(/\bid[=:]\s*['"]([\w-]+)['"]/g)].map((match) => match[1])));
+  check('every id the stylesheet styles is given to an element by the code', idsInCss.every((name) => idsInCode.has(name)), idsInCss.filter((name) => !idsInCode.has(name)));
+
   // ------------------------------------------------------------------ the common-password list
   const listSource = read('extension/common-passwords.js');
   const entries = (listSource.match(/globalThis\.COMMON_PASSWORDS = (".*");\n$/) || [])[1];
