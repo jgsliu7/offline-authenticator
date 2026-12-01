@@ -290,6 +290,22 @@ await guard('pages', async () => {
   check('no exception was thrown in the English popup', english.exceptions().length === 0, english.exceptions());
   await english.close();
 
+  // ------------------------------------------------------------------ a long list inside Chrome's popup limit
+  // Chrome shows a popup at most 600px high. With many accounts the list alone must scroll, and
+  // the footer, with its Undo button, must stay in view.
+  const many = await openFile(browser, 'popup.html');
+  await setUp(many);
+  const secretFor = (i) => 'AAAAAAAA' + String.fromCharCode(66 + i) + 'BAAAAAA';   // 16 Base32 letters, a valid seed
+  for (let i = 0; i < 12; i++) await addAccount(many, 'Service' + i + ':user', secretFor(i));
+  await many.send('Emulation.setDeviceMetricsOverride', { width: 368, height: 600, deviceScaleFactor: 1, mobile: false });
+  await many.run('window.scrollTo(0, 0)');
+  const geometry = await many.run(`(() => { const list = document.querySelector(${JSON.stringify(id('list'))}); const footer = document.querySelector('footer').getBoundingClientRect();
+    return { page: document.documentElement.scrollHeight, footerBottom: footer.bottom, listScrolls: list.scrollHeight > list.clientHeight, rows: document.querySelectorAll(${JSON.stringify(ROW)}).length }; })()`);
+  check('with twelve accounts the popup fits in 600px: the list scrolls and the footer stays in view',
+    geometry.page <= 600 && geometry.footerBottom <= 600 && geometry.listScrolls && geometry.rows === 12, geometry);
+  await many.send('Emulation.clearDeviceMetricsOverride');
+  await many.close();
+
   // ------------------------------------------------------------------ the manage page without an extension
   const manage = await openFile(browser, 'manage.html', { width: 680 });
   await manage.until(exists(id('view') + ' h2'));
