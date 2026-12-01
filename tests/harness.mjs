@@ -218,11 +218,23 @@ export class Page {
   }
 }
 
+// Makes the browser save downloads into `downloads` instead of the user's Downloads folder. Must be
+// written before the browser starts: it is read from the profile's Preferences.
+function downloadFolder(profile, downloads) {
+  fs.mkdirSync(path.join(profile, 'Default'), { recursive: true });
+  fs.writeFileSync(path.join(profile, 'Default', 'Preferences'), JSON.stringify({
+    download: { default_directory: downloads, prompt_for_download: false, directory_upgrade: true },
+    savefile: { default_directory: downloads, prompt_for_save_as: false },
+  }));
+}
+
 // ---------------------------------------------------------------- browser over the DevTools port
 
 // Port 0 lets Chrome pick a free port; the number is then read from the file it writes into the
 // profile folder. A fixed port would attach the tests to whatever browser happens to hold it.
-export async function launch({ profile, width = 400, height = 760 } = {}) {
+// `downloads`, when given, is where the browser puts what the pages download.
+export async function launch({ profile, width = 400, height = 760, downloads } = {}) {
+  if (downloads) downloadFolder(profile, downloads);
   const chrome = spawn(CHROME, ['--headless=new', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check',
     '--disable-gpu', '--remote-debugging-port=0', `--window-size=${width},${height}`, 'about:blank'], { stdio: ['ignore', 'ignore', 'ignore'] });
   const browser = { chrome, port: 0, profile };
@@ -333,13 +345,7 @@ export async function launchPipe({ profile, width = 400, height = 760, downloads
     state.intl = Object.assign({}, state.intl, { app_locale: locale });
     fs.writeFileSync(file, JSON.stringify(state));
   }
-  if (downloads) {
-    fs.mkdirSync(path.join(profile, 'Default'), { recursive: true });
-    fs.writeFileSync(path.join(profile, 'Default', 'Preferences'), JSON.stringify({
-      download: { default_directory: downloads, prompt_for_download: false, directory_upgrade: true },
-      savefile: { default_directory: downloads, prompt_for_save_as: false },
-    }));
-  }
+  if (downloads) downloadFolder(profile, downloads);
   const chrome = spawn(CHROME, ['--headless=new', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check',
     '--disable-gpu', '--lang=en-US', '--enable-unsafe-extension-debugging', '--remote-debugging-pipe', `--window-size=${width},${height}`, 'about:blank'],
   { stdio: ['ignore', 'ignore', 'pipe', 'pipe', 'pipe'] });

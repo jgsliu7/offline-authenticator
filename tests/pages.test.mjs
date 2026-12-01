@@ -1,6 +1,7 @@
 // The popup and the manage page, opened as plain files with the extension APIs stubbed. Everything
 // stays in memory, so every page starts without a vault.
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import vm from 'node:vm';
 import { launch, openFile, tmpDir, byTestid as id, exists, visible, text, texts, count, EXT } from './harness.mjs';
@@ -70,8 +71,16 @@ async function unlockWith(page, password) {
 
 let browser;
 const profile = tmpDir('offline-authenticator-pages-');
+const downloads = path.join(profile, '..', 'offline-authenticator-pages-downloads-' + path.basename(profile).slice(-6));
+fs.mkdirSync(downloads, { recursive: true });
+// Only this suite's own downloads count, and they are reported, never removed: whatever else
+// appears in the folder while the tests run belongs to the person at the keyboard.
+const OURS = /^offline-authenticator-backup-.*\.json$/;
+const realDownloads = path.join(os.homedir(), 'Downloads');
+const listRealDownloads = () => (fs.existsSync(realDownloads) ? fs.readdirSync(realDownloads) : []);
+const realBefore = new Set(listRealDownloads().filter((name) => OURS.test(name)));
 await guard('pages', async () => {
-  browser = await launch({ profile });
+  browser = await launch({ profile, downloads });
 
   // ------------------------------------------------------------------ first-time setup
   const page = await openFile(browser, 'popup.html');
@@ -377,6 +386,10 @@ await guard('pages', async () => {
   await full.click(id('import-parse'));
   await full.until(`${texts(id('error'))}.includes('最多只能保存 1000 个账号。')`);   // each section has its own error line
   check('a list that would grow past a thousand accounts is refused with a reason, not as a damaged file', (await full.run(exists(id('import-summary')))) === false);
+  await new Promise((resolve) => setTimeout(resolve, 1500));   // a download lands a moment after the click
+  const leaked = listRealDownloads().filter((name) => OURS.test(name) && !realBefore.has(name));
+  check('no backup was downloaded into the real Downloads folder', leaked.length === 0, leaked);
+  check('the export of this suite landed in the folder of the test browser', fs.readdirSync(downloads).some((name) => OURS.test(name)));
   check('no exception was thrown in the manage page with a vault', full.exceptions().length === 0, full.exceptions());
   await full.close();
 });
@@ -384,5 +397,6 @@ await guard('pages', async () => {
 if (browser) {
   await browser.kill();
   fs.rmSync(profile, { recursive: true, force: true });
+  fs.rmSync(downloads, { recursive: true, force: true });
 }
 finish('pages');
