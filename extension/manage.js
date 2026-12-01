@@ -72,7 +72,7 @@
   const page = MFA_PAGE.create({
     setup: () => render(header(), section(t('manageNotSetUpTitle'), t('manageNotSetUp'))),
     locked: () => render(header(), lockedCard()),
-    unlocked: () => render(header(), noticed(), exportSection(), importSection(), passwordSection(), lockSection(), resetSection(), aboutSection()),
+    unlocked: () => render(header(), noticed(), exportSection(), importSection(), passwordSection(), state.device ? null : lockSection(), resetSection(), aboutSection()),
   });
   const state = page.state;
   const { boot } = page;
@@ -82,7 +82,7 @@
       h('h1', { text: t('manageTitle') }),
       h('div', { class: 'tools' },
         UI.version() ? h('span', { class: 'version', text: 'v' + UI.version() }) : null,
-        h('button', {
+        state.device ? null : h('button', {
           type: 'button', class: 'icon', 'data-testid': 'lock', title: t('lockNow'), 'aria-label': t('lockNow'),
           onclick: () => page.lockNow(),
         }, UI.icon('lock'))));
@@ -99,6 +99,7 @@
   function exportSection() {
     const status = statusLine();
     const password = passwordInput('export-password');
+    const repeat = passwordInput('export-repeat');
     const error = errorBox();
     const start = h('button', {
       type: 'button', class: 'primary', 'data-testid': 'export-start',
@@ -108,15 +109,25 @@
         password.focus();
       },
     }, t('exportButton'));
+    // A backup holds every secret, so it is never written in a form anyone can read. With a master
+    // password it is sealed with that, after asking for it again. Without one, the user chooses a
+    // password for this file. Either way the file gets a fresh salt, so it is not a copy of what is
+    // stored on this device.
     const form = h('form', {
       class: 'stack', hidden: true, 'data-testid': 'export-form',
       onsubmit: async (e) => {
         e.preventDefault();
         const given = password.value;
+        const again = repeat.value;
         password.value = '';
-        if (!(await MFA_STORE.verifyPassword(given, state.vault))) return showError(error, t('wrongPassword'), password);
-        // The master password is asked for again because a backup holds every seed. The backup gets
-        // a fresh salt, so it is not a copy of what is stored on this device.
+        repeat.value = '';
+        if (state.device) {
+          const problem = UI.passwordProblem(given);
+          if (problem) return showError(error, t(problem), password);
+          if (given !== again) return showError(error, t('passwordMismatch'), repeat);
+        } else if (!(await MFA_STORE.verifyPassword(given, state.vault))) {
+          return showError(error, t('wrongPassword'), password);
+        }
         try {
           const salt = MFA_VAULT.randomBytes(16);
           const key = await MFA_VAULT.deriveKey(given, salt, MFA_VAULT.RECOMMENDED_ITERATIONS);
@@ -131,7 +142,10 @@
         status.focus();
         state.prefs = await MFA_STORE.setPrefs({ backupAt: UI.nowText() });
       },
-    }, field(t('masterPasswordLabel'), password), error,
+    }, state.device ? h('p', { class: 'note', text: t('exportBackupPasswordIntro') }) : null,
+    field(t(state.device ? 'exportBackupPasswordLabel' : 'masterPasswordLabel'), password),
+    state.device ? field(t('repeatPasswordLabel'), repeat) : null,
+    error,
     h('button', { type: 'submit', class: 'primary', 'data-testid': 'export-confirm' }, t('exportConfirm')));
     return section(t('exportSectionTitle'), t('exportSectionIntro'), start, form, status.el);
   }
@@ -274,7 +288,7 @@
       const replace = h('input', { type: 'radio', name: 'import-mode', value: 'replace', 'data-testid': 'import-replace' });
       const replacePassword = passwordInput('import-replace-password');
       const replaceField = h('div', { class: 'stack', hidden: true }, field(t('masterPasswordLabel'), replacePassword));
-      const sync = () => { replaceField.hidden = !replace.checked; };
+      const sync = () => { replaceField.hidden = !replace.checked || state.device; };
       merge.addEventListener('change', sync);
       replace.addEventListener('change', sync);
       const summary = h('p', { 'data-testid': 'import-summary', tabindex: '-1', text: duplicates ? t('importPreviewSomeNew', fresh.length, duplicates) : t('importPreview', fresh.length) });
@@ -283,13 +297,13 @@
         summary,
         h('div', { class: 'choices', role: 'radiogroup', 'aria-label': t('importChoicesLabel') },
           choice(merge, t('importMerge'), t('importMergeDesc')),
-          choice(replace, t('importReplace'), t('importReplaceDesc'))),
+          choice(replace, t('importReplace'), t(state.device ? 'importReplaceDescDevice' : 'importReplaceDesc'))),
         replaceField, box,
         h('button', {
           type: 'button', class: 'primary', 'data-testid': 'import-confirm',
           onclick: async () => {
-            // Replacing throws the current accounts away, so it asks for the master password.
-            if (replace.checked) {
+            // Replacing throws the current accounts away, so it asks for the master password, when there is one.
+            if (replace.checked && !state.device) {
               const given = replacePassword.value;
               replacePassword.value = '';
               if (!(await MFA_STORE.verifyPassword(given, state.vault))) return showError(box, t('wrongPassword'), replacePassword);
@@ -352,12 +366,53 @@
   // ------------------------------------------------------------ master password
 
   function passwordSection() {
+    const status = statusLine();
+    if (state.device) {
+      const next = passwordInput('new-password');
+      const repeat = passwordInput('repeat-password');
+      const error = errorBox();
+      return section(t('passwordSectionTitle'), t('passwordSetIntro'),
+        h('form', {
+          class: 'stack',
+          onsubmit: async (e) => {
+            e.preventDefault();
+            status.set('');
+            error.textContent = '';
+            const chosen = next.value;
+            const problem = UI.passwordProblem(chosen);
+            if (problem) return showError(error, t(problem), next);
+            if (chosen !== repeat.value) return showError(error, t('passwordMismatch'), repeat);
+            next.value = '';
+            repeat.value = '';
+            // The password-protected vault is written first and the secret beside it removed after,
+            // so that the two never disagree in the order that would lock the user out.
+            try {
+              const { vault, key } = await MFA_STORE.createVault(chosen, state.accounts, state.vault);
+              state.vault = vault;
+              state.key = key;
+              state.keyStamp = MFA_STORE.stampOf(vault);
+              await MFA_STORE.forgetDeviceSecret();
+              notice = t('passwordSetDone');
+            } catch (err) {
+              notice = failureMessage(err);
+            }
+            await boot();   // from now on there are lock controls, and a password to ask for
+          },
+        },
+        field(t('newPasswordLabel'), next),
+        field(t('repeatPasswordLabel'), repeat),
+        h('p', { class: 'note', text: t('passwordHint') }),
+        error,
+        h('button', { type: 'submit', class: 'primary', 'data-testid': 'password-set' }, t('passwordSetButton'))),
+        status.el);
+    }
     const current = passwordInput('current-password');
     const next = passwordInput('new-password');
     const repeat = passwordInput('repeat-password');
     const error = errorBox();
-    const status = statusLine();
-    return section(t('passwordSectionTitle'), null,
+    const removePassword = passwordInput('remove-password');
+    const removeError = errorBox();
+    return section(t('passwordSectionTitle'), t('passwordModeIntro'),
       h('form', {
         class: 'stack',
         onsubmit: async (e) => {
@@ -382,7 +437,6 @@
             state.keyStamp = MFA_STORE.stampOf(vault);
             status.set(t('passwordChanged'), 'ok');
           } catch (err) {
-            if (err && err.message === MFA_STORE.CHANGED_MESSAGE) notice = failureMessage(err);
             showError(error, failureMessage(err));
           }
         },
@@ -393,6 +447,30 @@
       h('p', { class: 'note', text: t('passwordHint') }),
       error,
       h('button', { type: 'submit', class: 'primary', 'data-testid': 'password-save' }, t('passwordChangeButton'))),
+      // Removing the password asks for it: it is what stands between a stranger and the codes.
+      h('form', {
+        class: 'stack', 'data-testid': 'password-remove-form',
+        onsubmit: async (e) => {
+          e.preventDefault();
+          removeError.textContent = '';
+          const given = removePassword.value;
+          removePassword.value = '';
+          if (!(await MFA_STORE.verifyPassword(given, state.vault))) return showError(removeError, t('wrongPassword'), removePassword);
+          try {
+            const made = await MFA_STORE.createDeviceVault(state.accounts, state.vault);
+            state.vault = made.vault;
+            state.key = made.key;
+            state.keyStamp = MFA_STORE.stampOf(made.vault);
+            notice = t('passwordRemoveDone');
+          } catch (err) {
+            notice = failureMessage(err);
+          }
+          await boot();   // from now on the codes are protected by the computer's login only
+        },
+      },
+      h('p', { class: 'note', text: t('passwordRemoveIntro') }),
+      field(t('currentPasswordLabel'), removePassword), removeError,
+      h('button', { type: 'submit', class: 'danger', 'data-testid': 'password-remove' }, t('passwordRemoveButton'))),
       status.el);
   }
 

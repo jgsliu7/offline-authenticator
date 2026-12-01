@@ -45,7 +45,9 @@ integrity check, so a reader must never act on them.
 
 ## 2. Key derivation
 
-The AES key is 32 bytes derived from the master password:
+The AES key is 32 bytes derived from a secret: the master password, or, for a vault without one,
+the random secret the extension keeps beside it (in `chrome.storage.local` under `device`, as
+base64; the file is the same either way):
 
 - Normalize the password to Unicode **NFC**, then encode it as UTF-8.
 - `key = PBKDF2-HMAC-SHA256(password, salt, iterations, dkLen = 32)`.

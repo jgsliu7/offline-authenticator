@@ -7,7 +7,7 @@ A short map for anyone who wants to change something. About 2,200 lines of JavaS
 | Page | Opened | For |
 | --- | --- | --- |
 | `popup.html` (`popup.js`) | the toolbar icon | everyday use: unlock, copy a code, add or edit an account |
-| `manage.html` (`manage.js`) | in a tab, from the popup's sliders button | backup, import, master password, lock policy, reset |
+| `manage.html` (`manage.js`) | in a tab, from the popup's sliders button | backup, import, the master password (set, change, remove), the lock policy (with a master password), reset |
 
 There is no background worker. Everything happens in a page while it is open, which is why the
 extension needs neither the `alarms` permission nor a service worker. The manage page lives in a tab
@@ -38,6 +38,7 @@ at first, and the two copies drifted.
 | --- | --- |
 | `vault` | the envelope of [FORMAT.md](FORMAT.md): every account, encrypted |
 | `prefs` | `lockPolicy`, plus `backupAt` and `backupHintDismissed` once set |
+| `device` | only without a master password: a random secret, base64, from which the vault's key is derived |
 
 `chrome.storage.session`, in memory only, cleared when the browser exits or the extension is
 reloaded, updated or disabled:
@@ -56,10 +57,18 @@ are maps in memory.
 
 Every page starts with `boot()`:
 
-1. No vault: the first-run flow.
+1. No vault: the first-run flow, which is one screen.
 2. A key is in the session area, its stamp matches the vault and the lock policy allows it: open
    the vault with it.
-3. Otherwise: ask for the master password.
+3. Otherwise, when there is no master password: derive the key from the secret kept beside the
+   vault, and keep it in the session area.
+4. Otherwise: ask for the master password.
+
+`state.device` says which of the two it is. It follows the presence of the secret in storage, not
+the way the key was found: a key in the session may have come from either. Without a master
+password there is nothing to lock, since nothing is known only to the user, and the lock controls
+are not shown. The first run creates such a vault; the manage page turns it into a
+password-protected one, and back.
 
 | Policy | When the key is kept |
 | --- | --- |
@@ -134,6 +143,14 @@ everywhere, which is what a documented format shared with an independent tool ne
 190 ms on an Apple Silicon Mac; a slow machine stays under a second. The count is stored in every
 file, so it can be raised later without breaking old backups, and the extension upgrades a file it
 meets with a lower count.
+
+**No master password by default.** It is what every authenticator that does not sync does, and
+the first run is one screen instead of three. More to the point, a password that a user does not
+understand is a password they forget, and a forgotten master password loses every account. The
+vault is still sealed, with a key from a random secret kept beside it, so the file on its own is
+noise; the [security policy](../SECURITY.md) says in so many words that this leaves a copied
+profile readable, and names the computer's login as the protection. The master password is offered
+in the manage page, with that table, for those who want the stronger column.
 
 **"Until the browser exits" as the default lock policy.** It is one password per browser session,
 which is what makes the extension pleasant enough to use daily; a password typed many times a day

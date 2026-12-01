@@ -18,9 +18,9 @@ Do not open an issue. Report it privately; see [SECURITY.md](SECURITY.md).
 
 ## You are locked out of your vault
 
-Without the master password, nothing can open it; that is the point of the encryption. If you have a
-backup file and remember the password, the [recovery tool](tools/recover.py) reads it without the
-extension. If the password is gone, the accounts are gone: reset, and set the accounts up again with
+If you set a master password and forgot it, nothing can open the vault; that is the point of it. If
+you have a backup file and remember its password, the [recovery tool](tools/recover.py) reads it
+without the extension. If the password is gone, the accounts are gone: reset, and set the accounts up again with
 the services (every service lets you re-enrol an authenticator).
 
 ## Contributing

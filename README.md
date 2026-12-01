@@ -3,8 +3,8 @@
 
 # Offline Authenticator
 
-Two-factor codes in your browser toolbar, encrypted with a master password. Fully offline: no
-account, no sync, no network access, one permission.
+Two-factor codes in your browser toolbar, sealed on disk, with no password to set up. Fully
+offline: no account, no sync, no network access, one permission.
 
 [中文说明](README.zh-CN.md)
 
@@ -15,9 +15,12 @@ account, no sync, no network access, one permission.
 Most authenticator extensions do more than you need and ask for more than they should. This one
 does one thing and can be read in an afternoon:
 
-- **Encrypted at rest.** Seeds and account names are sealed with AES-256-GCM under a key derived
-  from your master password (PBKDF2-HMAC-SHA256, 3.1 million iterations). Nothing that could
-  decrypt them is ever written to disk.
+- **Sealed on disk, simply.** Seeds and account names are sealed with AES-256-GCM. By default the
+  key comes from a random secret the extension keeps beside them, so the vault file on its own
+  reads as noise; what protects the whole is your computer's login. For more, a master password
+  is an option in the settings: the key is then derived from it (PBKDF2-HMAC-SHA256, 3.1 million
+  iterations), and nothing that could decrypt the vault is ever written to disk. The [security
+  policy](SECURITY.md) says exactly what each protects against.
 - **Cannot connect to the network.** The content security policy allows nothing but the extension's
   own scripts and styles, so the browser itself blocks every request, of any kind. This is enforced,
   not promised.
@@ -56,9 +59,10 @@ exported. Backups stay where you put them.
 
 ## Use
 
-**First start.** Read what the extension stores, choose a master password, and pick when it should
-ask for that password again. You can change that choice later. If you forget the master password,
-nothing can recover your accounts without a backup, so export one.
+**First start.** Read what the extension stores and agree. That is all; there is no password to
+choose. If you want one, the manage page has *Master password*: it explains what it adds, and once
+it is set you choose when the extension asks for it. If you forget a master password, nothing can
+recover your accounts without a backup, so export one.
 
 **Add an account.** Click **Add account** and paste the secret (also called the seed), the string
 of letters and digits that the service shows under its QR code. You can also paste a whole `otpauth://` link, which fills in
@@ -67,23 +71,23 @@ but no line breaks or invisible characters: an imported file could use those to 
 as another. The list holds at most 1,000 accounts.
 
 **Copy a code.** Click the row. Type in the filter box to narrow the list; `↑` and `↓` move through
-it, `Enter` copies, `Esc` clears the filter. `Ctrl+L` (or `Cmd+L`) locks at once, in the popup and
-in the manage page alike.
+it, `Enter` copies, `Esc` clears the filter. With a master password, `Ctrl+L` (or `Cmd+L`) locks
+at once, in the popup and in the manage page alike.
 
 **Edit an account.** Click the pencil on its row to rename it, to see its secret and its
-`otpauth://` link, or to delete it. Seeing a secret asks for the master password again: a code
-expires in thirty seconds, a secret does not, and so does whatever you copy from that screen not
-expire either. A deletion can be undone for a few seconds.
+`otpauth://` link, or to delete it. With a master password, seeing a secret asks for it again: a
+secret does not expire like a code does, and neither does what you copy from that screen. A
+deletion can be undone for a few seconds.
 
 **Backups, import and settings.** The sliders button in the toolbar opens the manage page in a tab:
 
-- *Encrypted backup* downloads one file with every account, sealed with your master password.
-  Keep one somewhere safe. It is the only way back if the device fails, and the way to move
+- *Encrypted backup* downloads one file with every account, sealed with a password: the master
+  password when there is one, otherwise one you choose for the file. Keep one somewhere safe. It is the only way back if the device fails, and the way to move
   accounts to another computer.
 - *Import* reads a backup file, the `accounts.js` of version 1.x (it sits in the folder of that old
-  extension), or `otpauth://` links pasted one per line. You can add to your list or replace it; replacing asks for the master password.
-- *Change master password*, *Lock* (the lock policy) and *Reset*, which deletes every account once
-  you have typed a word to confirm.
+  extension), or `otpauth://` links pasted one per line. You can add to your list or replace it; replacing asks for the master password when there is one.
+- *Master password* (set one, change it or remove it), *Lock* (the lock policy, with a master
+  password only) and *Reset*, which deletes every account once you have typed a word to confirm.
 
 ### Reading a backup without the extension
 
@@ -102,9 +106,11 @@ The tool needs Python 3.9 or newer and nothing else. It includes its own AES-GCM
 
 ## Security in brief
 
-The encryption protects the copies of your seeds (the secret keys) that sit on disk: the browser profile, backups of
-it, a folder that is copied or sent by mistake. It does not protect against someone who can use
-your browser while it is unlocked, or against malware already running as you. See
+By default the extension protects one thing: the vault file, or a backup file, leaking on its own.
+The rest is protected by your computer's login, as every file in your profile is. A master
+password, if you set one, also protects the copies of your seeds (the secret keys) that sit on disk:
+the browser profile, backups of it, a folder that is copied or sent by mistake. Neither protects
+against someone who can use your browser, or against malware already running as you. See
 [SECURITY.md](SECURITY.md) for the full model, and [PRIVACY.md](PRIVACY.md) for what the extension
 does with your data, which is: keep it on your device.
 

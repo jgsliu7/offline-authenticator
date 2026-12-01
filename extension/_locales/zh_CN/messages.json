@@ -1,164 +1,455 @@
 {
-  "extName": { "message": "离线验证器" },
-  "extDescription": { "message": "工具栏里的动态验证码，主密码加密保存。完全离线：不需要账号，数据不离开你的设备。" },
-  "extShortName": { "message": "离线验证器" },
-
-  "setupTitle": { "message": "开始之前" },
-  "consentBody": { "message": "本扩展把验证器密钥和账号名加密保存在这台设备上，加密用的是你自己设定的主密码。" },
-  "consentPoint1": { "message": "所有数据都只留在这台设备上。扩展无法连接网络。" },
-  "consentPoint2": { "message": "数据不离开这台设备。没有统计、追踪和广告。" },
-  "consentPoint3": { "message": "没有账号，也不需要登录。" },
-  "consentAccept": { "message": "同意并继续" },
-  "privacyLink": { "message": "隐私政策" },
-
-  "setupPasswordTitle": { "message": "设置主密码" },
-  "newPasswordLabel": { "message": "新的主密码" },
-  "repeatPasswordLabel": { "message": "再输入一次" },
-  "passwordHint": { "message": "至少 8 个字符。最好是一长句只有你自己知道的话。忘记主密码后，没有备份就无法找回账号。" },
-  "passwordTooShort": { "message": "至少要 8 个字符。" },
-  "passwordTooLong": { "message": "最多 256 个字符。" },
-  "passwordTooCommon": { "message": "这个密码在常见密码表里，换一个吧。" },
-  "passwordMismatch": { "message": "两次输入的不一样。" },
-  "continue": { "message": "继续" },
-
-  "setupLockTitle": { "message": "什么时候再问密码" },
-  "setupLockIntro": { "message": "解锁之后，扩展可以保持解锁一段时间。以后可以在设置里改。" },
-  "lockName_untilExit": { "message": "直到退出浏览器" },
-  "lockDesc_untilExit": { "message": "每次启动浏览器输一次就行，最省事。浏览器开着的时候，能用这个浏览器的人都看得到验证码。" },
-  "lockName_idle15": { "message": "15 分钟没操作之后" },
-  "lockDesc_idle15": { "message": "离开一会儿回来要重新输。比较折中。" },
-  "lockName_always": { "message": "每次都问" },
-  "lockDesc_always": { "message": "最安全，也最麻烦。" },
-  "finish": { "message": "完成" },
-  "setupDone": { "message": "主密码已设置。添加第一个账号吧。" },
-
-  "unlockTitle": { "message": "请输入主密码" },
-  "masterPasswordLabel": { "message": "主密码" },
-  "unlock": { "message": "解锁" },
-  "wrongPassword": { "message": "主密码不对。" },
-  "resetStart": { "message": "忘记主密码了？" },
-  "resetWarning": { "message": "重置会删除全部账号。没有备份就找不回来了。" },
-  "resetConfirm": { "message": "全部删除，重新开始" },
-  "resetEverything": { "message": "删除保险库，重新开始" },
-
-  "vaultUnsupported": { "message": "这个文件不是本扩展写的，或者版本不支持。" },
-  "vaultMalformed": { "message": "这个文件不是有效的保险库。" },
-  "vaultDamaged": { "message": "主密码不对，或者文件被改动过。" },
-  "vaultCorrupt": { "message": "文件能读出来，但里面的内容不合法。" },
-  "errorGeneric": { "message": "出了点问题，请重试。" },
-  "saveFailed": { "message": "保存失败，请重试。" },
-
-  "searchPlaceholder": { "message": "筛选账号…" },
-  "searchLabel": { "message": "筛选账号" },
-  "lockNow": { "message": "立即锁定" },
-  "manageTitle": { "message": "备份、导入与设置" },
-  "hintClick": { "message": "点一行即复制。输入可以筛选。" },
-  "noMatch": { "message": "没有匹配的账号。" },
-  "noAccounts": { "message": "还没有账号。点下面的按钮添加。" },
-  "addAccount": { "message": "添加账号" },
-  "editAccount": { "message": "编辑" },
-  "editAccountNamed": { "message": "编辑 $1" },
-  "copyCodeFor": { "message": "复制 $1 的验证码" },
-  "copied": { "message": "已复制 $1（$2）" },
-  "copiedShort": { "message": "已复制" },
-  "copyFailed": { "message": "复制失败，请手动选中后复制。" },
-  "codeInvalid": { "message": "密钥无效" },
-  "undo": { "message": "撤销" },
-  "deletedOne": { "message": "已删除 $1" },
-  "addedOne": { "message": "已添加 $1" },
-  "renamedOne": { "message": "已改名为 $1" },
-  "backupHint": { "message": "账号不少了，建议导出一份加密备份。" },
-  "backupNow": { "message": "去备份" },
-  "dismiss": { "message": "不再提醒" },
-
-  "back": { "message": "返回" },
-  "nameLabel": { "message": "名称" },
-  "namePlaceholder": { "message": "例如 GitHub:alice" },
-  "secretLabel": { "message": "密钥" },
-  "secretPlaceholder": { "message": "粘贴密钥，或者整条 otpauth:// 链接" },
-  "save": { "message": "保存" },
-  "secretMissing": { "message": "请粘贴密钥。" },
-  "secretInvalid": { "message": "这不是密钥：只能有字母 A 到 Z 和数字 2 到 7。" },
-  "secretLength": { "message": "密钥的长度是 16 到 128 个字符。" },
-  "nameRequired": { "message": "给这个账号起个名字。" },
-  "nameInvalid": { "message": "名称的长度是 1 到 80 个字符。" },
-  "secretDuplicate": { "message": "这个密钥已经在列表里了。" },
-
-  "importBadLink": { "message": "这条 otpauth 链接不合法。" },
-  "importHotpUnsupported": { "message": "不支持按次数计数的验证码（hotp）。" },
-  "importBadSecret": { "message": "这条链接里的密钥不合法。" },
-  "importBadAlgorithm": { "message": "这条链接里的算法不支持。" },
-  "importBadParameters": { "message": "这条链接里的位数或周期不合法。" },
-
-  "editTitle": { "message": "编辑账号" },
-  "rename": { "message": "改名" },
-  "secretSection": { "message": "密钥" },
-  "revealIntro": { "message": "和验证码不同，密钥是永久有效的，所以查看它需要再输一次主密码。" },
-  "reveal": { "message": "显示密钥" },
-  "verify": { "message": "确认" },
-  "copySecret": { "message": "复制密钥" },
-  "copyLink": { "message": "复制 otpauth 链接" },
-  "deleteAccount": { "message": "删除账号" },
-  "deleteConfirm": { "message": "再点一次确认删除" },
-
-  "manageNotSetUpTitle": { "message": "还没有设置" },
-  "manageNotSetUp": { "message": "请点一下工具栏里的扩展图标，先设置主密码。" },
-  "manageLockedTitle": { "message": "已锁定" },
-  "manageLockedIntro": { "message": "输入主密码后继续。" },
-
-  "exportSectionTitle": { "message": "加密备份" },
-  "exportSectionIntro": { "message": "导出一个包含全部账号的文件，用你的主密码加密。请妥善保存一份：设备出问题时只能靠它找回，换电脑也要靠它。" },
-  "exportButton": { "message": "导出备份" },
-  "exportConfirm": { "message": "下载备份文件" },
-  "exportedOne": { "message": "已导出 $1 个账号。" },
-
-  "importSectionTitle": { "message": "导入" },
-  "importSectionIntro": { "message": "可以从备份文件导入，可以从旧版本的 accounts.js 导入，也可以粘贴 otpauth 链接（每行一条）。数据不会发往任何地方。" },
-  "importFileLabel": { "message": "选择文件" },
-  "importPastePlaceholder": { "message": "otpauth://totp/…   每行一条" },
-  "importPasteLabel": { "message": "粘贴 otpauth 链接" },
-  "importParseButton": { "message": "读取粘贴的内容" },
-  "importTooLarge": { "message": "这个文件太大了（上限 4 MB），请换一个小一点的文件。" },
-  "importUnrecognized": { "message": "读不出来。它不是备份文件，不是账号列表，也不是 otpauth 链接。" },
-  "importBadEntry": { "message": "文件里第 $1 条记录不合法。" },
-  "importLine": { "message": "第 $1 行" },
-  "importNeedsPassword": { "message": "这是一个备份文件。输入它的密码来读取。" },
-  "importNothingNew": { "message": "没有可添加的：里面的账号都已经在列表里了。" },
-  "importPreview": { "message": "将添加 $1 个账号。" },
-  "importPreviewSomeNew": { "message": "将添加 $1 个账号；已在列表里、跳过 $2 个。" },
-  "importMerge": { "message": "加到现有账号后面" },
-  "importMergeDesc": { "message": "保留现在列表里的账号。" },
-  "importReplace": { "message": "替换现有账号" },
-  "importReplaceDesc": { "message": "删掉现在列表里的账号。需要输入主密码。" },
-  "importConfirm": { "message": "导入" },
-  "importedOne": { "message": "已导入 $1 个账号。" },
-
-  "passwordSectionTitle": { "message": "修改主密码" },
-  "currentPasswordLabel": { "message": "当前的主密码" },
-  "passwordChangeButton": { "message": "修改密码" },
-  "passwordChanged": { "message": "主密码已修改。" },
-
-  "lockSectionTitle": { "message": "自动锁定" },
-  "lockSectionIntro": { "message": "输入主密码之后，扩展保持解锁多久。" },
-  "lockSaved": { "message": "已保存。" },
-
-  "resetSectionTitle": { "message": "重置" },
-
-  "aboutTitle": { "message": "关于" },
-  "aboutIntro": { "message": "完全离线，不需要账号，数据不离开你的设备。基于 Apache 许可证 2.0 开源。" },
-  "sourceLink": { "message": "源代码" },
-  "formatLink": { "message": "备份文件格式" },
-  "recoverLink": { "message": "恢复工具（不装扩展也能读取备份）" },
-
-  "copyCodeSpoken": { "message": "$1，验证码 $2，复制。" },
-  "copyCodeInvalidSpoken": { "message": "$1，密钥无效。" },
-  "lockChoicesLabel": { "message": "什么时候问主密码" },
-  "importChoicesLabel": { "message": "导入方式" },
-  "revealClipboardNote": { "message": "复制的内容会留在剪贴板里，也可能留在系统的剪贴板历史里。" },
-  "nameHasControlChars": { "message": "名称里不能有换行或控制字符。" },
-  "resetTypePrompt": { "message": "输入「删除」两个字确认" },
-  "resetWord": { "message": "删除" },
-  "vaultChangedElsewhere": { "message": "账号刚在另一个窗口里被改动过。请先看一眼列表，再重试。" },
-  "tooManyAccounts": { "message": "最多只能保存 $1 个账号。" },
-  "passwordUnusualMarks": { "message": "密码里有 Unicode 中还在扩充的字符区的字符，换用普通的字母吧。" }
+  "extName": {
+    "message": "离线验证器"
+  },
+  "extDescription": {
+    "message": "工具栏里的动态验证码，受电脑登录或主密码保护。完全离线：不需要账号，数据不离开你的设备。"
+  },
+  "extShortName": {
+    "message": "离线验证器"
+  },
+  "setupTitle": {
+    "message": "开始之前"
+  },
+  "consentBody": {
+    "message": "本扩展把验证器密钥和账号名保存在这台设备上，受你的电脑登录保护。想多一层保护，以后可以加一个主密码。"
+  },
+  "consentPoint1": {
+    "message": "所有数据都只留在这台设备上。扩展无法连接网络。"
+  },
+  "consentPoint2": {
+    "message": "数据不离开这台设备。没有统计、追踪和广告。"
+  },
+  "consentPoint3": {
+    "message": "没有账号，也不需要登录。"
+  },
+  "consentAccept": {
+    "message": "同意并继续"
+  },
+  "privacyLink": {
+    "message": "隐私政策"
+  },
+  "newPasswordLabel": {
+    "message": "新的主密码"
+  },
+  "repeatPasswordLabel": {
+    "message": "再输入一次"
+  },
+  "passwordHint": {
+    "message": "至少 8 个字符。最好是一长句只有你自己知道的话。忘记主密码后，没有备份就无法找回账号。"
+  },
+  "passwordTooShort": {
+    "message": "至少要 8 个字符。"
+  },
+  "passwordTooLong": {
+    "message": "最多 256 个字符。"
+  },
+  "passwordTooCommon": {
+    "message": "这个密码在常见密码表里，换一个吧。"
+  },
+  "passwordMismatch": {
+    "message": "两次输入的不一样。"
+  },
+  "lockName_untilExit": {
+    "message": "直到退出浏览器"
+  },
+  "lockDesc_untilExit": {
+    "message": "每次启动浏览器输一次就行，最省事。浏览器开着的时候，能用这个浏览器的人都看得到验证码。"
+  },
+  "lockName_idle15": {
+    "message": "15 分钟没操作之后"
+  },
+  "lockDesc_idle15": {
+    "message": "离开一会儿回来要重新输。比较折中。"
+  },
+  "lockName_always": {
+    "message": "每次都问"
+  },
+  "lockDesc_always": {
+    "message": "最安全，也最麻烦。"
+  },
+  "setupDone": {
+    "message": "准备好了，添加第一个账号吧。"
+  },
+  "unlockTitle": {
+    "message": "请输入主密码"
+  },
+  "masterPasswordLabel": {
+    "message": "主密码"
+  },
+  "unlock": {
+    "message": "解锁"
+  },
+  "wrongPassword": {
+    "message": "主密码不对。"
+  },
+  "resetStart": {
+    "message": "忘记主密码了？"
+  },
+  "resetWarning": {
+    "message": "重置会删除全部账号。没有备份就找不回来了。"
+  },
+  "resetConfirm": {
+    "message": "全部删除，重新开始"
+  },
+  "resetEverything": {
+    "message": "删除保险库，重新开始"
+  },
+  "vaultUnsupported": {
+    "message": "这个文件不是本扩展写的，或者版本不支持。"
+  },
+  "vaultMalformed": {
+    "message": "这个文件不是有效的保险库。"
+  },
+  "vaultDamaged": {
+    "message": "主密码不对，或者文件被改动过。"
+  },
+  "vaultCorrupt": {
+    "message": "文件能读出来，但里面的内容不合法。"
+  },
+  "errorGeneric": {
+    "message": "出了点问题，请重试。"
+  },
+  "saveFailed": {
+    "message": "保存失败，请重试。"
+  },
+  "searchPlaceholder": {
+    "message": "筛选账号…"
+  },
+  "searchLabel": {
+    "message": "筛选账号"
+  },
+  "lockNow": {
+    "message": "立即锁定"
+  },
+  "manageTitle": {
+    "message": "备份、导入与设置"
+  },
+  "hintClick": {
+    "message": "点一行即复制。输入可以筛选。"
+  },
+  "noMatch": {
+    "message": "没有匹配的账号。"
+  },
+  "noAccounts": {
+    "message": "还没有账号。点下面的按钮添加。"
+  },
+  "addAccount": {
+    "message": "添加账号"
+  },
+  "editAccount": {
+    "message": "编辑"
+  },
+  "editAccountNamed": {
+    "message": "编辑 $1"
+  },
+  "copyCodeFor": {
+    "message": "复制 $1 的验证码"
+  },
+  "copied": {
+    "message": "已复制 $1（$2）"
+  },
+  "copiedShort": {
+    "message": "已复制"
+  },
+  "copyFailed": {
+    "message": "复制失败，请手动选中后复制。"
+  },
+  "codeInvalid": {
+    "message": "密钥无效"
+  },
+  "undo": {
+    "message": "撤销"
+  },
+  "deletedOne": {
+    "message": "已删除 $1"
+  },
+  "addedOne": {
+    "message": "已添加 $1"
+  },
+  "renamedOne": {
+    "message": "已改名为 $1"
+  },
+  "backupHint": {
+    "message": "账号不少了，建议导出一份加密备份。"
+  },
+  "backupNow": {
+    "message": "去备份"
+  },
+  "dismiss": {
+    "message": "不再提醒"
+  },
+  "back": {
+    "message": "返回"
+  },
+  "nameLabel": {
+    "message": "名称"
+  },
+  "namePlaceholder": {
+    "message": "例如 GitHub:alice"
+  },
+  "secretLabel": {
+    "message": "密钥"
+  },
+  "secretPlaceholder": {
+    "message": "粘贴密钥，或者整条 otpauth:// 链接"
+  },
+  "save": {
+    "message": "保存"
+  },
+  "secretMissing": {
+    "message": "请粘贴密钥。"
+  },
+  "secretInvalid": {
+    "message": "这不是密钥：只能有字母 A 到 Z 和数字 2 到 7。"
+  },
+  "secretLength": {
+    "message": "密钥的长度是 16 到 128 个字符。"
+  },
+  "nameRequired": {
+    "message": "给这个账号起个名字。"
+  },
+  "nameInvalid": {
+    "message": "名称的长度是 1 到 80 个字符。"
+  },
+  "secretDuplicate": {
+    "message": "这个密钥已经在列表里了。"
+  },
+  "importBadLink": {
+    "message": "这条 otpauth 链接不合法。"
+  },
+  "importHotpUnsupported": {
+    "message": "不支持按次数计数的验证码（hotp）。"
+  },
+  "importBadSecret": {
+    "message": "这条链接里的密钥不合法。"
+  },
+  "importBadAlgorithm": {
+    "message": "这条链接里的算法不支持。"
+  },
+  "importBadParameters": {
+    "message": "这条链接里的位数或周期不合法。"
+  },
+  "editTitle": {
+    "message": "编辑账号"
+  },
+  "rename": {
+    "message": "改名"
+  },
+  "secretSection": {
+    "message": "密钥"
+  },
+  "revealIntro": {
+    "message": "和验证码不同，密钥是永久有效的，所以查看它需要再输一次主密码。"
+  },
+  "reveal": {
+    "message": "显示密钥"
+  },
+  "verify": {
+    "message": "确认"
+  },
+  "copySecret": {
+    "message": "复制密钥"
+  },
+  "copyLink": {
+    "message": "复制 otpauth 链接"
+  },
+  "deleteAccount": {
+    "message": "删除账号"
+  },
+  "deleteConfirm": {
+    "message": "再点一次确认删除"
+  },
+  "manageNotSetUpTitle": {
+    "message": "还没有设置"
+  },
+  "manageNotSetUp": {
+    "message": "请点一下工具栏里的扩展图标，先设置主密码。"
+  },
+  "manageLockedTitle": {
+    "message": "已锁定"
+  },
+  "manageLockedIntro": {
+    "message": "输入主密码后继续。"
+  },
+  "exportSectionTitle": {
+    "message": "加密备份"
+  },
+  "exportSectionIntro": {
+    "message": "导出一个包含全部账号的文件，用你的主密码加密。请妥善保存一份：设备出问题时只能靠它找回，换电脑也要靠它。"
+  },
+  "exportButton": {
+    "message": "导出备份"
+  },
+  "exportConfirm": {
+    "message": "下载备份文件"
+  },
+  "exportedOne": {
+    "message": "已导出 $1 个账号。"
+  },
+  "importSectionTitle": {
+    "message": "导入"
+  },
+  "importSectionIntro": {
+    "message": "可以从备份文件导入，可以从旧版本的 accounts.js 导入，也可以粘贴 otpauth 链接（每行一条）。数据不会发往任何地方。"
+  },
+  "importFileLabel": {
+    "message": "选择文件"
+  },
+  "importPastePlaceholder": {
+    "message": "otpauth://totp/…   每行一条"
+  },
+  "importPasteLabel": {
+    "message": "粘贴 otpauth 链接"
+  },
+  "importParseButton": {
+    "message": "读取粘贴的内容"
+  },
+  "importTooLarge": {
+    "message": "这个文件太大了（上限 4 MB），请换一个小一点的文件。"
+  },
+  "importUnrecognized": {
+    "message": "读不出来。它不是备份文件，不是账号列表，也不是 otpauth 链接。"
+  },
+  "importBadEntry": {
+    "message": "文件里第 $1 条记录不合法。"
+  },
+  "importLine": {
+    "message": "第 $1 行"
+  },
+  "importNeedsPassword": {
+    "message": "这是一个备份文件。输入它的密码来读取。"
+  },
+  "importNothingNew": {
+    "message": "没有可添加的：里面的账号都已经在列表里了。"
+  },
+  "importPreview": {
+    "message": "将添加 $1 个账号。"
+  },
+  "importPreviewSomeNew": {
+    "message": "将添加 $1 个账号；已在列表里、跳过 $2 个。"
+  },
+  "importMerge": {
+    "message": "加到现有账号后面"
+  },
+  "importMergeDesc": {
+    "message": "保留现在列表里的账号。"
+  },
+  "importReplace": {
+    "message": "替换现有账号"
+  },
+  "importReplaceDesc": {
+    "message": "删掉现在列表里的账号。需要输入主密码。"
+  },
+  "importConfirm": {
+    "message": "导入"
+  },
+  "importedOne": {
+    "message": "已导入 $1 个账号。"
+  },
+  "passwordSectionTitle": {
+    "message": "主密码"
+  },
+  "currentPasswordLabel": {
+    "message": "当前的主密码"
+  },
+  "passwordChangeButton": {
+    "message": "修改密码"
+  },
+  "passwordChanged": {
+    "message": "主密码已修改。"
+  },
+  "lockSectionTitle": {
+    "message": "自动锁定"
+  },
+  "lockSectionIntro": {
+    "message": "输入主密码之后，扩展保持解锁多久。"
+  },
+  "lockSaved": {
+    "message": "已保存。"
+  },
+  "resetSectionTitle": {
+    "message": "重置"
+  },
+  "aboutTitle": {
+    "message": "关于"
+  },
+  "aboutIntro": {
+    "message": "完全离线，不需要账号，数据不离开你的设备。基于 Apache 许可证 2.0 开源。"
+  },
+  "sourceLink": {
+    "message": "源代码"
+  },
+  "formatLink": {
+    "message": "备份文件格式"
+  },
+  "recoverLink": {
+    "message": "恢复工具（不装扩展也能读取备份）"
+  },
+  "copyCodeSpoken": {
+    "message": "$1，验证码 $2，复制。"
+  },
+  "copyCodeInvalidSpoken": {
+    "message": "$1，密钥无效。"
+  },
+  "lockChoicesLabel": {
+    "message": "什么时候问主密码"
+  },
+  "importChoicesLabel": {
+    "message": "导入方式"
+  },
+  "revealClipboardNote": {
+    "message": "复制的内容会留在剪贴板里，也可能留在系统的剪贴板历史里。"
+  },
+  "nameHasControlChars": {
+    "message": "名称里不能有换行或控制字符。"
+  },
+  "resetTypePrompt": {
+    "message": "输入「删除」两个字确认"
+  },
+  "resetWord": {
+    "message": "删除"
+  },
+  "vaultChangedElsewhere": {
+    "message": "账号刚在另一个窗口里被改动过。请先看一眼列表，再重试。"
+  },
+  "tooManyAccounts": {
+    "message": "最多只能保存 $1 个账号。"
+  },
+  "passwordUnusualMarks": {
+    "message": "密码里有 Unicode 中还在扩充的字符区的字符，换用普通的字母吧。"
+  },
+  "passwordSetIntro": {
+    "message": "不设主密码时，验证码只受你的电脑登录保护：能用你这个浏览器的人，或者拿到浏览器文件副本的人，都看得到。设了主密码，文件会加密，副本没有密码就读不出来。忘了主密码，没有备份就打不开。"
+  },
+  "passwordSetButton": {
+    "message": "设置密码"
+  },
+  "passwordSetDone": {
+    "message": "主密码已设置，以后都会问它。"
+  },
+  "passwordModeIntro": {
+    "message": "有了主密码，浏览器文件的副本没有密码就读不出来。忘了它就找不回账号，除非有备份。"
+  },
+  "passwordRemoveIntro": {
+    "message": "去掉主密码后，验证码只受你的电脑登录保护。"
+  },
+  "passwordRemoveButton": {
+    "message": "去掉主密码"
+  },
+  "passwordRemoveDone": {
+    "message": "主密码已去掉，验证码只受你的电脑登录保护。"
+  },
+  "exportBackupPasswordIntro": {
+    "message": "这个文件包含全部密钥。请为它设一个密码：导入这个文件、或用恢复工具读取时都要用到。"
+  },
+  "exportBackupPasswordLabel": {
+    "message": "这个备份的密码"
+  },
+  "importReplaceDescDevice": {
+    "message": "删掉现在列表里的账号。"
+  },
+  "revealIntroDevice": {
+    "message": "和验证码不同，密钥是永久有效的。"
+  }
 }

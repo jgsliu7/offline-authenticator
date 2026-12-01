@@ -1,6 +1,8 @@
 // Where things are kept, and for how long the vault stays unlocked.
 //
-//   chrome.storage.local    on disk, survives restarts   the encrypted vault and the preferences
+//   chrome.storage.local    on disk, survives restarts   the encrypted vault, the preferences, and,
+//                                                     for a user without a master password, the
+//                                                     random secret that opens the vault
 //   chrome.storage.session  in memory only               the derived key, only while unlocked
 //
 // The session area is cleared by Chrome when the browser exits and when the extension is reloaded,
@@ -11,7 +13,7 @@
 (function () {
   'use strict';
 
-  const KEYS = { vault: 'vault', prefs: 'prefs', key: 'key', stamp: 'stamp', active: 'active', locked: 'locked' };
+  const KEYS = { vault: 'vault', prefs: 'prefs', key: 'key', stamp: 'stamp', active: 'active', locked: 'locked', device: 'device' };
   const LOCK_POLICIES = ['untilExit', 'idle15', 'always'];
   const DEFAULT_LOCK_POLICY = 'untilExit';
   const IDLE_MS = 15 * 60 * 1000;
@@ -80,7 +82,7 @@
   }
 
   function removeVault() {
-    return local.remove(KEYS.vault);
+    return local.remove([KEYS.vault, KEYS.device]);
   }
 
   // Encrypts the accounts with `keyBytes`, `salt` and `iterations`, stores the result and returns the
@@ -186,9 +188,10 @@
     }
   }
 
-  // To call once a password has unlocked the vault. Remembers the key unless the policy is "always",
-  // and brings an old iteration count up to the recommended one. Returns the current envelope and key.
-  async function afterUnlock(password, keyBytes, envelope, payload) {
+  // To call once a password has unlocked the vault. Remembers the key unless the policy is "always"
+  // (`keepAlways` is for a vault without a master password, where there is no policy), and brings
+  // an old iteration count up to the recommended one. Returns the current envelope and key.
+  async function afterUnlock(password, keyBytes, envelope, payload, keepAlways = false) {
     // Another page may have changed the vault while this page was deriving the key. Nothing below
     // may then touch storage: the upgrade would write an old list over a new one.
     await assertCurrent(envelope);
@@ -200,7 +203,8 @@
       await assertCurrent(envelope);   // and again right before the write, after the slow part
       vault = await storeAccounts(key, payload.accounts, salt, MFA_VAULT.RECOMMENDED_ITERATIONS);
     }
-    await keepIfAllowed(key, vault);
+    if (keepAlways) await rememberUnlock(key, vault);
+    else await keepIfAllowed(key, vault);
     return { vault, key };
   }
 
@@ -232,18 +236,58 @@
   // `expected`, when given, is the vault the accounts were read from: it is checked right before
   // the write, after the slow derivation, so that a change made in another page meanwhile is not
   // written over.
-  async function createVault(password, accounts, expected) {
+  async function createVault(password, accounts, expected, keepAlways = false) {
     const salt = MFA_VAULT.randomBytes(16);
     const key = await MFA_VAULT.deriveKey(password, salt, MFA_VAULT.RECOMMENDED_ITERATIONS);
     if (expected) await assertCurrent(expected);
     const vault = await storeAccounts(key, accounts, salt, MFA_VAULT.RECOMMENDED_ITERATIONS);
-    await keepIfAllowed(key, vault);
+    if (keepAlways) await rememberUnlock(key, vault);
+    else await keepIfAllowed(key, vault);
     return { vault, key };
   }
 
   async function resetVault() {
     await lock();
     await removeVault();
+  }
+
+  // ---------------------------------------------------------------- without a master password
+
+  // A user who set no master password has a random secret instead, kept beside the vault in the same
+  // storage. It keeps a copy of the vault alone from being readable. It keeps out nobody who has the
+  // extension's storage, which is the whole browser profile: the interface says so, and names the
+  // computer's login as the protection. The master password is there for those who want more.
+
+  async function getDeviceSecret() {
+    const stored = (await local.get(KEYS.device))[KEYS.device];
+    return typeof stored === 'string' && stored ? stored : null;
+  }
+
+  // Opens the vault with that secret and keeps the key. Returns { vault, key }, or null when there
+  // is no secret or it does not open this vault: a master password is set, or is being set.
+  async function unlockWithDevice(envelope) {
+    const secret = await getDeviceSecret();
+    if (!secret) return null;
+    try {
+      const { key, payload } = await unlock(secret, envelope);
+      return await afterUnlock(secret, key, envelope, payload, true);
+    } catch (e) {
+      return null;
+    }
+  }
+
+  // Creates a vault for a user without a master password. The secret is written first and the vault
+  // it opens after it, so that the two never disagree in the order that would lock the user out:
+  // with a secret that does not open the vault, the page asks for a master password instead.
+  async function createDeviceVault(accounts, expected) {
+    const secret = MFA_VAULT.toBase64(MFA_VAULT.randomBytes(32));
+    await local.set({ [KEYS.device]: secret });
+    return createVault(secret, accounts, expected, true);
+  }
+
+  // For a user who sets a master password. The password-protected vault is written before this.
+  function forgetDeviceSecret() {
+    return local.remove(KEYS.device);
   }
 
   // Reports changes made by other pages of the extension, such as the manage page importing accounts
@@ -265,6 +309,7 @@
     KEYS,
     LOCK_POLICIES,
     CHANGED_MESSAGE,
+    getDeviceSecret, unlockWithDevice, createDeviceVault, forgetDeviceSecret,
     getPrefs, setPrefs, getVault, setVault, wasWrittenHere, assertCurrent, removeVault, writeAccounts, storeAccounts,
     stampOf, peekUnlockedKey, unlockedKey, rememberUnlock, wasUnlockedHere, wasLockedHere, unlock, verifyPassword, afterUnlock, lock, touch,
     createVault, resetVault, onChanged,

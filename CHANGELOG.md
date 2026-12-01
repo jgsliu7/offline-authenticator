@@ -3,6 +3,21 @@
 Notable changes to Offline Authenticator. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 the versioning [Semantic Versioning](https://semver.org/).
 
+## [2.1.0] - 2026-12-02
+
+### Changed
+
+- **No master password by default.** The first run is one screen: read what is stored, and agree.
+  The vault is sealed with a key from a random secret the extension keeps beside it, which makes the
+  file on its own unreadable and leaves the computer's login as the protection. The master password
+  is an option in the manage page, with a table of what it adds; it can be set, changed and removed
+  there, and brings the lock button and the lock policies with it. A vault made by 2.0.0 keeps its
+  master password.
+- A backup file is always sealed with a password: the master password when there is one, otherwise
+  one chosen for the file when exporting.
+
+[2.1.0]: https://github.com/jgsliu7/offline-authenticator/releases/tag/v2.1.0
+
 ## [2.0.0] - 2026-12-01
 
 First open-source release, and a new beginning: version 1.x stored seeds in plain text, this one

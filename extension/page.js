@@ -2,7 +2,9 @@
 // the extension, and the checks that keep it honest. It lives in one place because it was written
 // twice once, and the two copies drifted: one page's timer lacked a guard the other had.
 //
-// A page is created with its three views and gets the page's state back:
+// A page is created with its three views and gets the page's state back. `state.device` tells the
+// views whether there is a master password: with one, there are lock controls and the views that
+// ask for it; without one, there are none.
 //
 //   const page = MFA_PAGE.create({ setup, locked, unlocked });
 //   const state = page.state;
@@ -16,15 +18,18 @@
     const state = { prefs: null, vault: null, key: null, keyStamp: null, accounts: [] };
     let generation = 0;
 
-    // Reads storage and the policy, and shows what follows from them.
+    // Reads storage, and shows what follows from it. `state.device` is true for a user without a
+    // master password: the vault was opened with the secret kept beside it. There is then nothing to
+    // lock, because there is nothing only the user knows, and the lock controls are not shown.
     async function boot(pending) {
       const current = ++generation;
       MFA_TOTP.clearKeys();
       const prefs = await MFA_STORE.getPrefs();
-      const vault = await MFA_STORE.getVault();
+      let vault = await MFA_STORE.getVault();
+      const device = await MFA_STORE.getDeviceSecret();
       if (current !== generation) return;
       if (!vault) {
-        Object.assign(state, { prefs, vault: null, key: null, accounts: [] });
+        Object.assign(state, { prefs, vault: null, key: null, accounts: [], device: false });
         return setup();
       }
       // Under the every-time policy the key is kept in this page only, for as long as it is open.
@@ -32,7 +37,22 @@
       // anywhere, in the other page included, or the idle time running out, is honoured here too.
       const own = prefs.lockPolicy === 'always' && state.key && state.keyStamp === MFA_STORE.stampOf(vault);
       let key = own ? state.key : null;
-      if (!key) key = await MFA_STORE.unlockedKey(vault, prefs);
+      if (!key) key = await MFA_STORE.unlockedKey(vault, device ? { lockPolicy: 'untilExit' } : prefs);
+      // The mode follows the secret, not the way the key was found: a key kept in the session may
+      // have come from the master password or from the secret beside the vault.
+      let byDevice = false;
+      if (device) {
+        byDevice = true;
+        if (!key) {
+          const opened = await MFA_STORE.unlockWithDevice(vault);
+          if (opened) {
+            key = opened.key;
+            vault = opened.vault;   // the iteration count may have been brought up to date
+          } else {
+            byDevice = false;   // the secret does not open this vault: a master password is being set
+          }
+        }
+      }
       if (current !== generation) return;
       let accounts = null;
       if (key) {
@@ -47,10 +67,10 @@
       // accounts it had, which is what a write made in the meantime must be checked against: with a
       // fresh vault beside an empty list, a password change would store the empty list.
       if (!accounts) {
-        Object.assign(state, { prefs, vault, key: null, accounts: [] });
+        Object.assign(state, { prefs, vault, key: null, accounts: [], device: false });
         return locked();
       }
-      Object.assign(state, { prefs, vault, key, keyStamp: MFA_STORE.stampOf(vault), accounts });
+      Object.assign(state, { prefs, vault, key, keyStamp: MFA_STORE.stampOf(vault), accounts, device: byDevice });
       return unlocked(pending);
     }
 
@@ -64,8 +84,9 @@
     }
 
     // Locks at once: the key leaves the session area and this page, and the page asks for the password.
+    // Nothing to lock without a master password.
     async function lockNow() {
-      if (!state.key) return;
+      if (!state.key || state.device) return;
       state.key = null;
       await MFA_STORE.lock();
       await boot();
@@ -82,6 +103,8 @@
       if (area === 'local' && changes[MFA_STORE.KEYS.vault]) {
         if (MFA_STORE.wasWrittenHere(changes[MFA_STORE.KEYS.vault].newValue)) return;
         boot();
+      } else if (area === 'local' && changes[MFA_STORE.KEYS.device]) {
+        boot();   // a master password was set or removed in the other page
       } else if (area === 'session' && changes[MFA_STORE.KEYS.locked]) {
         // Locked in another page. Under "always" this page held the only other copy of the key.
         if (MFA_STORE.wasLockedHere(changes)) return;
@@ -99,7 +122,7 @@
     // then lock properly, so that no key is left in the session area. Under "always" there is
     // nothing to look for, and a rebuild every thirty seconds would wipe whatever the user is typing.
     setInterval(async () => {
-      if (state.prefs.lockPolicy !== 'always' && state.key && !(await MFA_STORE.peekUnlockedKey(state.vault, state.prefs))) await lockNow();
+      if (!state.device && state.prefs.lockPolicy !== 'always' && state.key && !(await MFA_STORE.peekUnlockedKey(state.vault, state.prefs))) await lockNow();
     }, 30000);
 
     // Anything the user types or clicks counts as activity for the idle policy.
