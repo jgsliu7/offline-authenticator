@@ -388,13 +388,13 @@ def decode_canonical_base64(value, what):
     """Strict RFC 4648 section 4: padded, standard alphabet, no whitespace, re-encodes identically."""
     if (not isinstance(value, str) or len(value) % 4 != 0
             or _B64_RE.fullmatch(value) is None):
-        raise FormatError(f'{what} 不是规范的 base64')
+        raise FormatError(f'{what} is not canonical base64')
     try:
         raw = base64.b64decode(value, validate=True)
     except (binascii.Error, ValueError):
-        raise FormatError(f'{what} 不是规范的 base64') from None
+        raise FormatError(f'{what} is not canonical base64') from None
     if base64.b64encode(raw).decode('ascii') != value:
-        raise FormatError(f'{what} 不是规范的 base64')
+        raise FormatError(f'{what} is not canonical base64')
     return raw
 
 
@@ -445,13 +445,13 @@ def canonicalize_secret(raw, where, error):
     and re-encodes identically; its length (16 to 128) is what the spec constrains.
     """
     if not isinstance(raw, str):
-        raise error(f'{where} 的 secret 不是字符串')
+        raise error(f'{where}: secret must be a string')
     s = _WS_RE.sub('', raw).translate(_UPPER).rstrip('=')
     if _B32_RE.fullmatch(s) is None:
-        raise error(f'{where} 的 secret 不是合法的 Base32（只用 A-Z 和 2-7）')
+        raise error(f'{where}: secret is not valid Base32 (letters A-Z and digits 2-7 only)')
     canonical = base32_encode(base32_decode(s))
     if not 16 <= len(canonical) <= 128:
-        raise error(f'{where} 的 secret 长度不合法（规范化后需要 16 到 128 个字符）')
+        raise error(f'{where}: secret has an invalid length (16 to 128 characters once normalised)')
     return canonical
 
 
@@ -505,7 +505,7 @@ def _int_field(entry, key, low, high, default, where, error):
         return default
     value = entry[key]
     if not is_json_integer(value) or not low <= value <= high:
-        raise error(f'{where} 的 {key} 不合法（需要 {low} 到 {high} 的整数）')
+        raise error(f'{where}: {key} is invalid (an integer from {low} to {high})')
     return int(value)
 
 
@@ -518,32 +518,32 @@ def normalize_account(entry, idx, seen_ids, error, for_writer=False):
     For the writer a missing ``id`` is generated and the secret is canonicalized; a
     reader must reject anything non-canonical.
     """
-    where = f'第 {idx} 个账号'
+    where = f'Account {idx}'
     if not isinstance(entry, dict):
-        raise error(f'{where} 不是 JSON 对象')
+        raise error(f'{where} is not a JSON object')
     out = {}
 
     account_id = entry.get('id')
     if account_id is None and for_writer:
         account_id = _new_id(seen_ids)
     if not isinstance(account_id, str) or _ID_RE.fullmatch(account_id) is None:
-        raise error(f'{where} 的 id 不合法（需要 1 到 64 个字符，只用 A-Z a-z 0-9 - _）')
+        raise error(f'{where}: id is invalid (1 to 64 characters, A-Z a-z 0-9 - _)')
     if account_id in seen_ids:
-        raise error(f'{where} 的 id 与前面的账号重复')
+        raise error(f'{where}: the id is used by an earlier account')
     seen_ids.add(account_id)
     out['id'] = account_id
 
     name = entry.get('name')
     if not isinstance(name, str):
-        raise error(f'{where} 缺少 name，或 name 不是字符串')
+        raise error(f'{where}: name is missing or not a string')
     stripped = name.strip()
     if stripped != name and not for_writer:
         # The format wants stored names without surrounding whitespace. A recovery tool trims
         # instead of refusing, but says so.
-        sys.stderr.write(f'警告：{where}的 name 首尾带有空白，规范要求没有；这里按去掉空白后的名字处理。\n')
+        sys.stderr.write(f'Warning: {where} has surrounding whitespace in its name, which the format does not allow; it is used trimmed.\n')
     name = stripped
     if not 1 <= len(name) <= 80:
-        raise error(f'{where} 的 name 长度不合法（去掉首尾空白后需要 1 到 80 个字符）')
+        raise error(f'{where}: name has an invalid length (1 to 80 characters once trimmed)')
     out['name'] = name
 
     secret = entry.get('secret')
@@ -551,7 +551,7 @@ def normalize_account(entry, idx, seen_ids, error, for_writer=False):
         out['secret'] = canonicalize_secret(secret, where, error)
     else:
         if not is_canonical_secret(secret):
-            raise error(f'{where} 的 secret 不是规范的 Base32')
+            raise error(f'{where}: secret is not canonical Base32')
         out['secret'] = secret
 
     default_issuer, default_account = _derive_issuer_account(name)
@@ -559,18 +559,18 @@ def normalize_account(entry, idx, seen_ids, error, for_writer=False):
     if issuer is _MISSING or issuer is None or issuer == '':
         issuer = default_issuer
     elif not isinstance(issuer, str) or len(issuer) > 64:
-        raise error(f'{where} 的 issuer 不合法（字符串，最多 64 个字符）')
+        raise error(f'{where}: issuer is invalid (a string of at most 64 characters)')
     out['issuer'] = issuer
     account = entry.get('account', _MISSING)
     if account is _MISSING or account is None or account == '':
         account = default_account
     elif not isinstance(account, str) or len(account) > 128:
-        raise error(f'{where} 的 account 不合法（字符串，最多 128 个字符）')
+        raise error(f'{where}: account is invalid (a string of at most 128 characters)')
     out['account'] = account
 
     algorithm = entry.get('algorithm', 'SHA-1')
     if algorithm not in ALGORITHMS:
-        raise error(f'{where} 的 algorithm 不合法（只能是 SHA-1、SHA-256、SHA-512）')
+        raise error(f'{where}: algorithm is invalid (SHA-1, SHA-256 or SHA-512 only)')
     out['algorithm'] = algorithm
     out['digits'] = _int_field(entry, 'digits', 6, 10, 6, where, error)
     out['period'] = _int_field(entry, 'period', 5, 300, 30, where, error)
@@ -578,7 +578,7 @@ def normalize_account(entry, idx, seen_ids, error, for_writer=False):
     added = entry.get('added', _MISSING)
     if added is not _MISSING and added is not None and added != '':
         if not isinstance(added, str) or len(added) > 32:
-            raise error(f'{where} 的 added 不合法（字符串，最多 32 个字符）')
+            raise error(f'{where}: added is invalid (a string of at most 32 characters)')
         out['added'] = added
     return out
 
@@ -597,11 +597,11 @@ def validate_payload(plaintext):
     try:
         text = plaintext.decode('utf-8')
     except UnicodeDecodeError:
-        raise PayloadError('解密后的内容不是 UTF-8 文本') from None
+        raise PayloadError('The decrypted content is not UTF-8 text') from None
     try:
         obj = loads_strict(text)
     except ValueError:
-        raise PayloadError('解密后的内容不是合法的 JSON') from None
+        raise PayloadError('The decrypted content is not valid JSON') from None
     accounts = validate_accounts_container(obj, PayloadError)
     seen = set()
     return [normalize_account(e, i, seen, PayloadError) for i, e in enumerate(accounts, 1)]
@@ -610,10 +610,10 @@ def validate_payload(plaintext):
 def validate_accounts_container(obj, error):
     """``obj`` is ``{"accounts": [...]}``; return the list after the cheap container checks."""
     if not isinstance(obj, dict) or not isinstance(obj.get('accounts'), list):
-        raise error('内容必须是一个带 accounts 数组的 JSON 对象')
+        raise error('The content must be a JSON object with an accounts array')
     accounts = obj['accounts']
     if len(accounts) > MAX_ACCOUNTS:
-        raise error(f'账号数量超过 {MAX_ACCOUNTS}')
+        raise error(f'More than {MAX_ACCOUNTS} accounts')
     return accounts
 
 
@@ -634,57 +634,57 @@ def parse_vault(raw):
     try:
         text = raw.decode('utf-8')
     except UnicodeDecodeError:
-        raise FormatError('文件不是有效的 UTF-8 文本') from None
+        raise FormatError('The file is not UTF-8 text') from None
     try:
         obj = loads_strict(text)
     except ValueError:
-        raise FormatError('文件不是合法的 JSON') from None
+        raise FormatError('The file is not valid JSON') from None
     if not isinstance(obj, dict):
-        raise FormatError('文件不是一个 JSON 对象')
+        raise FormatError('The file is not a JSON object')
 
     # 2. format and version
     if obj.get('format') != FORMAT_NAME:
-        raise FormatError('不认识的 format（不是 offline-authenticator-vault）')
+        raise FormatError('Unknown format (not offline-authenticator-vault)')
     version = obj.get('version')
     if not is_json_integer(version) or int(version) != VERSION:
-        raise FormatError('不支持的 version（只支持 1）')
+        raise FormatError('Unsupported version (only 1 is supported)')
     version = int(version)
 
     # 3. kdf name and hash
     kdf = obj.get('kdf')
     if not isinstance(kdf, dict) or kdf.get('name') != KDF_NAME or kdf.get('hash') != KDF_HASH:
-        raise FormatError('不支持的 kdf（只支持 PBKDF2 / SHA-256）')
+        raise FormatError('Unsupported kdf (only PBKDF2 / SHA-256)')
 
     # 4. salt
     salt = decode_canonical_base64(kdf.get('salt'), 'kdf.salt')
     if len(salt) != SALT_LEN:
-        raise FormatError(f'kdf.salt 长度不对（应为 {SALT_LEN} 字节）')
+        raise FormatError(f'kdf.salt has the wrong length (expected {SALT_LEN} bytes)')
 
     # 5. iterations
     iterations = kdf.get('iterations')
     if not is_json_integer(iterations) or not MIN_ITERATIONS <= iterations <= MAX_ITERATIONS:
-        raise FormatError(f'kdf.iterations 越界（应为 {MIN_ITERATIONS:,} 到 {MAX_ITERATIONS:,} 的整数）')
+        raise FormatError(f'kdf.iterations is out of range (expected an integer from {MIN_ITERATIONS:,} to {MAX_ITERATIONS:,})')
     iterations = int(iterations)
 
     # 6. cipher
     cipher = obj.get('cipher')
     if not isinstance(cipher, dict) or cipher.get('name') != CIPHER_NAME:
-        raise FormatError('不支持的 cipher（只支持 AES-GCM）')
+        raise FormatError('Unsupported cipher (only AES-GCM)')
     iv = decode_canonical_base64(cipher.get('iv'), 'cipher.iv')
     if len(iv) != IV_LEN:
-        raise FormatError(f'cipher.iv 长度不对（应为 {IV_LEN} 字节）')
+        raise FormatError(f'cipher.iv has the wrong length (expected {IV_LEN} bytes)')
 
     # 7. data
     data = decode_canonical_base64(obj.get('data'), 'data')
     if not MIN_DATA_LEN <= len(data) <= MAX_DATA_LEN:
-        raise FormatError(f'data 长度不对（解码后应为 {MIN_DATA_LEN} 到 {MAX_DATA_LEN:,} 字节）')
+        raise FormatError(f'data has the wrong length (expected {MIN_DATA_LEN} to {MAX_DATA_LEN:,} bytes once decoded)')
 
     aad = header_aad(obj['format'], version, kdf['name'], kdf['hash'], kdf['salt'],
                      iterations, cipher['name'], cipher['iv'])
     return {'salt': salt, 'iterations': iterations, 'iv': iv, 'data': data, 'aad': aad}
 
 
-BAD_PASSWORD_MESSAGE = '口令错误或文件已损坏'
+BAD_PASSWORD_MESSAGE = 'Wrong password, or the file is damaged'
 
 
 def unlock_vault(header, password_bytes):
@@ -708,9 +708,9 @@ def open_vault(raw, password_bytes):
 def build_vault(accounts, password_bytes, iterations=DEFAULT_ITERATIONS, salt=None, iv=None):
     """Serialize ``accounts`` (already normalized) into the vault file text."""
     if not MIN_ITERATIONS <= iterations <= MAX_ITERATIONS:
-        raise UsageError(f'迭代次数越界（应为 {MIN_ITERATIONS:,} 到 {MAX_ITERATIONS:,}）')
+        raise UsageError(f'The iteration count is out of range (expected {MIN_ITERATIONS:,} to {MAX_ITERATIONS:,})')
     if len(accounts) > MAX_ACCOUNTS:
-        raise UsageError(f'账号数量超过 {MAX_ACCOUNTS}')
+        raise UsageError(f'More than {MAX_ACCOUNTS} accounts')
     salt = secrets.token_bytes(SALT_LEN) if salt is None else salt
     iv = secrets.token_bytes(IV_LEN) if iv is None else iv
     kdf_salt = base64.b64encode(salt).decode('ascii')
@@ -740,11 +740,20 @@ def _read_file(path):
         with open(path, 'rb') as f:
             return f.read()
     except OSError as e:
-        raise UsageError(f'无法读取文件 {path}：{e.strerror or type(e).__name__}') from None
+        raise UsageError(f'Cannot read {path}: {e.strerror or type(e).__name__}') from None
 
 
-def _write_file(path, text):
-    """Write via a temporary file and rename, so a failure never leaves a truncated vault."""
+def _count(n, singular):
+    return f'{n} {singular}' if n == 1 else f'{n} {singular}s'
+
+
+def _write_file(path, text, force=False):
+    """Write via a temporary file and rename, so a failure never leaves a truncated vault.
+
+    An existing file is not replaced unless ``force`` is set: a backup must not be lost by a slip.
+    """
+    if not force and os.path.exists(path):
+        raise UsageError(f'{path} exists already; pass --force to replace it')
     tmp = f'{path}.tmp.{os.getpid()}'
     try:
         fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
@@ -756,7 +765,7 @@ def _write_file(path, text):
             os.unlink(tmp)
         except OSError:
             pass
-        raise UsageError(f'无法写入文件 {path}：{e.strerror or type(e).__name__}') from None
+        raise UsageError(f'Cannot write {path}: {e.strerror or type(e).__name__}') from None
 
 
 def read_password(from_stdin, confirm=False):
@@ -769,9 +778,9 @@ def read_password(from_stdin, confirm=False):
         try:
             line = sys.stdin.readline()
         except UnicodeDecodeError:
-            raise UsageError('标准输入不是有效的 UTF-8 文本') from None
+            raise UsageError('Standard input is not UTF-8 text') from None
         if line == '':
-            raise UsageError('标准输入没有读到口令')
+            raise UsageError('No password on standard input')
         if line.endswith('\n'):
             line = line[:-1]
             if line.endswith('\r'):
@@ -779,16 +788,16 @@ def read_password(from_stdin, confirm=False):
         password = line
     else:
         try:
-            password = getpass.getpass('主口令: ')
+            password = getpass.getpass('Master password: ')
             if confirm:
-                again = getpass.getpass('再输一次主口令: ')
+                again = getpass.getpass('Once more: ')
         except (EOFError, KeyboardInterrupt):
             sys.stderr.write('\n')
-            raise UsageError('没有读到口令') from None
+            raise UsageError('No password entered') from None
         if confirm and password != again:
-            raise UsageError('两次输入的口令不一致')
+            raise UsageError('The two passwords differ')
     if confirm and password == '':
-        raise UsageError('口令不能为空')
+        raise UsageError('The password must not be empty')
     return prepare_password(password)
 
 
@@ -800,27 +809,27 @@ def load_accounts_file(path):
     try:
         text = raw.decode('utf-8')
     except UnicodeDecodeError:
-        raise UsageError(f'{path} 不是有效的 UTF-8 文本') from None
+        raise UsageError(f'{path} is not UTF-8 text') from None
     try:
         obj = loads_strict(text)
     except ValueError:
-        raise UsageError(f'{path} 不是合法的 JSON') from None
+        raise UsageError(f'{path} is not valid JSON') from None
     if isinstance(obj, dict):
         accounts = validate_accounts_container(obj, UsageError)
     elif isinstance(obj, list):
         accounts = obj
         if len(accounts) > MAX_ACCOUNTS:
-            raise UsageError(f'账号数量超过 {MAX_ACCOUNTS}')
+            raise UsageError(f'More than {MAX_ACCOUNTS} accounts')
     else:
-        raise UsageError(f'{path} 需要是一个 JSON 数组，或包含 accounts 数组的对象')
+        raise UsageError(f'{path} must be a JSON array, or an object holding an accounts array')
     seen = set()
     return [normalize_account(e, i, seen, UsageError, for_writer=True)
             for i, e in enumerate(accounts, 1)]
 
 
 def _warn_secrets():
-    sys.stderr.write('警告：接下来的输出包含验证器密钥（shared secret），任何看到它的人都能生成你的验证码。'
-                     '请不要把它贴进聊天记录、工单或日志。\n')
+    sys.stderr.write('Warning: the output that follows contains authenticator seeds (shared secrets). '
+                     'Anyone who sees it can generate your codes. Do not paste it into a chat, a ticket or a log.\n')
 
 
 def _display_name(account):
@@ -837,17 +846,17 @@ def cmd_show(args):
         _warn_secrets()
         sys.stdout.write(json.dumps(accounts, ensure_ascii=False, indent=2) + '\n')
         return EXIT_OK
-    lines = [f'共 {len(accounts)} 个账号' if accounts else '文件里没有账号']
+    lines = [_count(len(accounts), 'account') if accounts else 'The file holds no accounts']
     now = int(time.time())
     if args.secrets:
         _warn_secrets()
     for i, account in enumerate(accounts, 1):
         parts = [f'{i}. {_display_name(account)}']
         if args.codes:
-            parts.append('验证码 ' + totp(account['secret'], account['algorithm'],
+            parts.append('code ' + totp(account['secret'], account['algorithm'],
                                            account['digits'], account['period'], now))
         if args.secrets:
-            parts.append('密钥 ' + account['secret'])
+            parts.append('seed ' + account['secret'])
         lines.append('  ' + '  |  '.join(parts))
     sys.stdout.write('\n'.join(lines) + '\n')
     return EXIT_OK
@@ -856,36 +865,38 @@ def cmd_show(args):
 def cmd_create(args):
     accounts = load_accounts_file(args.accounts)
     if not MIN_ITERATIONS <= args.iterations <= MAX_ITERATIONS:
-        raise UsageError(f'迭代次数越界（应为 {MIN_ITERATIONS:,} 到 {MAX_ITERATIONS:,}）')
+        raise UsageError(f'The iteration count is out of range (expected {MIN_ITERATIONS:,} to {MAX_ITERATIONS:,})')
     password = read_password(args.password_stdin, confirm=True)
     text = build_vault(accounts, password, args.iterations)
-    _write_file(args.out, text)
-    sys.stdout.write(f'已写入 {args.out}：{len(accounts)} 个账号，{args.iterations:,} 次迭代\n')
+    _write_file(args.out, text, args.force)
+    sys.stdout.write(f'Wrote {args.out}: {_count(len(accounts), "account")}, {args.iterations:,} iterations\n')
     return EXIT_OK
 
 
 def build_parser():
     parser = argparse.ArgumentParser(
         prog='recover.py',
-        description='不依赖浏览器扩展，读取或创建离线验证器的加密备份文件（docs/FORMAT.md）。',
+        description='Read or create encrypted backup files of Offline Authenticator without the extension '
+                    '(see docs/FORMAT.md).',
     )
     sub = parser.add_subparsers(dest='command', required=True, metavar='{show,create}')
 
-    p_show = sub.add_parser('show', help='列出备份文件里的账号')
-    p_show.add_argument('vault', help='备份文件 (vault.json)')
-    p_show.add_argument('--password-stdin', action='store_true', help='从标准输入读一行口令')
-    p_show.add_argument('--codes', action='store_true', help='同时显示此刻的验证码')
-    p_show.add_argument('--secrets', action='store_true', help='同时显示密钥')
-    p_show.add_argument('--json', action='store_true', help='以 JSON 数组输出账号（包含密钥）')
+    p_show = sub.add_parser('show', help='list the accounts in a backup file')
+    p_show.add_argument('vault', help='the backup file (vault.json)')
+    p_show.add_argument('--password-stdin', action='store_true', help='read the password from the first line of standard input')
+    p_show.add_argument('--codes', action='store_true', help='also show the current codes')
+    p_show.add_argument('--secrets', action='store_true', help='also show the seeds')
+    p_show.add_argument('--json', action='store_true', help='print the accounts as a JSON array, seeds included')
     p_show.set_defaults(func=cmd_show)
 
-    p_create = sub.add_parser('create', help='从 accounts.json 创建备份文件')
-    p_create.add_argument('out', help='要写入的备份文件')
-    p_create.add_argument('--accounts', required=True, help='JSON 数组，或包含 accounts 数组的对象')
-    p_create.add_argument('--password-stdin', action='store_true', help='从标准输入读一行口令')
+    p_create = sub.add_parser('create', help='create a backup file from a JSON list of accounts')
+    p_create.add_argument('out', help='the backup file to write')
+    p_create.add_argument('--accounts', required=True, help='a JSON array, or an object holding an accounts array')
+    p_create.add_argument('--password-stdin', action='store_true', help='read the password from the first line of standard input')
     p_create.add_argument('--iterations', type=int, default=DEFAULT_ITERATIONS,
-                          help=f'PBKDF2 迭代次数（{MIN_ITERATIONS:,} 到 {MAX_ITERATIONS:,}，'
-                               f'默认 {DEFAULT_ITERATIONS:,}）')
+                          help=f'PBKDF2 iteration count ({MIN_ITERATIONS:,} to {MAX_ITERATIONS:,}; '
+                               f'default {DEFAULT_ITERATIONS:,})')
+    p_create.add_argument('--force', action='store_true', help='replace the output file if it exists')
     p_create.set_defaults(func=cmd_create)
     return parser
 
@@ -905,7 +916,7 @@ def main(argv=None):
     except Exception as e:  # noqa: BLE001 - never dump a traceback from a tool that handles secrets
         if os.environ.get('RECOVER_DEBUG'):
             raise
-        sys.stderr.write(f'recover.py: 发生内部错误（{type(e).__name__}），已中止。\n')
+        sys.stderr.write(f'recover.py: internal error ({type(e).__name__}); stopped.\n')
         return 1
 
 

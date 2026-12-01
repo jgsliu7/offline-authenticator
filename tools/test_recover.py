@@ -698,7 +698,7 @@ class TestPayloadValidation(unittest.TestCase):
         with contextlib.redirect_stderr(stderr):
             account = R.validate_payload(payload_bytes([{'id': 'a', 'name': '  bob \t', 'secret': SECRET_20}]))[0]
         self.assertEqual(account['name'], 'bob')
-        self.assertIn('首尾带有空白', stderr.getvalue())
+        self.assertIn('surrounding whitespace', stderr.getvalue())
 
     def test_null_or_empty_optional_text_means_not_set(self):
         # Section 4: for issuer, account and added, null and "" are the same as an absent field.
@@ -913,7 +913,7 @@ class TestVaultFile(unittest.TestCase):
     def test_wrong_password(self):
         with self.assertRaises(R.DecryptError) as ctx:
             self.open(make_vault_bytes(SPEC_PLAINTEXT), password=b'wrong password')
-        self.assertEqual(str(ctx.exception), '口令错误或文件已损坏')
+        self.assertEqual(str(ctx.exception), 'Wrong password, or the file is damaged')
         self.assertEqual(R.DecryptError.exit_code, 3)
 
     def test_ciphertext_or_tag_tampered(self):
@@ -1074,15 +1074,15 @@ class TestCLI(unittest.TestCase):
     def test_show_default_lists_names_without_secrets(self):
         code, out, err = self.show()
         self.assertEqual(code, 0, err)
-        self.assertIn('共 3 个账号', out)
+        self.assertIn('3 accounts', out)
         self.assertIn('ACME Co: alice@example.com', out)
         self.assertIn('示例公司: bob', out)
         self.assertIn('nohost', out)
         self.assertNotIn('GEZDGNBVGY3TQOJQ', out)
         self.assertNotIn('JBSWY3DPEHPK3PXP', out)
         self.assertNotIn(TEST_PASSWORD, out + err)
-        self.assertNotIn('验证码', out)
-        self.assertNotIn('警告', err)
+        self.assertNotIn('code ', out)
+        self.assertNotIn('Warning', err)
 
     def test_show_codes(self):
         code, out, err = self.show('--codes')
@@ -1091,7 +1091,7 @@ class TestCLI(unittest.TestCase):
         for account in EXAMPLE_ACCOUNTS:
             label = '%s: %s' % (account['issuer'], account['account']) if account['issuer'] else account['account']
             line = next(l for l in out.splitlines() if label in l)
-            shown = re.search(r'验证码 (\d+)', line).group(1)
+            shown = re.search(r'code (\d+)', line).group(1)
             acceptable = {totp_reference(account['secret'], account['algorithm'], account['digits'],
                                          account['period'], t) for t in (now - 1, now, now + 1)}
             self.assertIn(shown, acceptable, label)
@@ -1101,16 +1101,16 @@ class TestCLI(unittest.TestCase):
         code, out, err = self.show('--secrets')
         self.assertEqual(code, 0, err)
         self.assertEqual(len(err.strip().splitlines()), 1)
-        self.assertIn('警告', err)
-        self.assertIn('密钥 ' + SECRET_20, out)
-        self.assertIn('密钥 ' + SECRET_12, out)
+        self.assertIn('Warning', err)
+        self.assertIn('seed ' + SECRET_20, out)
+        self.assertIn('seed ' + SECRET_12, out)
         self.assertNotIn(TEST_PASSWORD, out + err)
 
     def test_show_json_includes_secrets_and_warns_on_stderr(self):
         code, out, err = self.show('--json')
         self.assertEqual(code, 0, err)
         self.assertEqual(json.loads(out), EXAMPLE_ACCOUNTS)
-        self.assertIn('警告', err)
+        self.assertIn('Warning', err)
         self.assertEqual(json.loads(out)[2]['secret'], SECRET_12)
 
     def test_show_spec_61_vector_file(self):
@@ -1129,7 +1129,25 @@ class TestCLI(unittest.TestCase):
         for line_ending in ('\n', '\r\n'):
             code, out, err = run_cli('show', created, '--password-stdin', stdin=password + line_ending)
             self.assertEqual(code, 0, err)
-            self.assertIn('共 3 个账号', out)
+            self.assertIn('3 accounts', out)
+
+    def test_create_does_not_replace_an_existing_file_unless_forced(self):
+        (code, out, err), created = self.create(EXAMPLE_ACCOUNTS, name='keep.json', iterations=1000000)
+        self.assertEqual(code, 0, err)
+        with open(created, 'rb') as f:
+            before = f.read()
+        (code, out, err), _ = self.create(EXAMPLE_ACCOUNTS[:1], name='keep.json', iterations=1000000)
+        self.assertEqual(code, 2, out + err)
+        self.assertIn('exists already', err)
+        self.assertIn('--force', err)
+        with open(created, 'rb') as f:
+            self.assertEqual(f.read(), before)
+        self.assertFalse([name for name in os.listdir(self.tmp) if '.tmp.' in name])
+        (code, out, err), _ = self.create(EXAMPLE_ACCOUNTS[:1], 'keep.json', TEST_PASSWORD, 1000000, '--force')
+        self.assertEqual(code, 0, err)
+        code, out, err = self.show(vault=created)
+        self.assertEqual(code, 0, err)
+        self.assertRegex(out, r'(?m)^1 account\r?$')
 
     # -- exit codes -----------------------------------------------------------
 
@@ -1177,7 +1195,7 @@ class TestCLI(unittest.TestCase):
                 self.assertNotIn(password, err)
                 if expected == 3:
                     # Exit 3 says "wrong password or corrupted file" and nothing more specific.
-                    self.assertEqual(err.strip(), 'recover.py: 口令错误或文件已损坏')
+                    self.assertEqual(err.strip(), 'recover.py: Wrong password, or the file is damaged')
 
     def test_show_usage_errors_exit_2(self):
         code, out, err = run_cli('show', self.path('does-not-exist.json'), '--password-stdin', stdin='x\n')
@@ -1185,7 +1203,7 @@ class TestCLI(unittest.TestCase):
         self.assertEqual(out, '')
         code, out, err = run_cli('show', self.vault, '--password-stdin', stdin='')
         self.assertEqual(code, 2, err)
-        self.assertIn('口令', err)
+        self.assertIn('password', err)
         code, out, err = run_cli('show', self.vault, '--bogus-flag', '--password-stdin', stdin='x\n')
         self.assertEqual(code, 2, err)
         code, out, err = run_cli()

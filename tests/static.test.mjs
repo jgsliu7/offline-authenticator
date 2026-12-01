@@ -108,7 +108,7 @@ await guard('static', async () => {
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
       const file = path.join(dir, entry.name);
       if (entry.isDirectory()) list(file);
-      else present.push(path.relative(EXT, file));
+      else present.push(path.relative(EXT, file).split(path.sep).join('/'));   // written with slashes, as `declared` is
     }
   };
   list(EXT);

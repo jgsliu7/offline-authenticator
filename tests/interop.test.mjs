@@ -77,7 +77,7 @@ await guard('interop', async () => {
   check('the tool opens a vault with the default iteration count', recover(['show', defaultFile, '--password-stdin'], { stdin: PASSWORD + '\n' }).code === 0);
 
   const codes = recover(['show', oursFile, '--password-stdin', '--codes'], { stdin: PASSWORD + '\n' });
-  const printed = [...codes.out.matchAll(/验证码 (\d+)/g)].map((match) => match[1]);
+  const printed = [...codes.out.matchAll(/code (\d+)/g)].map((match) => match[1]);
   const started = Date.now();
   check('the tool prints a code for every account', printed.length === ours.length, codes.out);
   for (const [index, account] of ours.entries()) {

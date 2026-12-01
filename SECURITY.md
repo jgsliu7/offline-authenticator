@@ -13,9 +13,9 @@ Please do not open a public issue. Use GitHub's private reporting: the **Report 
 button under **Security** in this repository. You can also email the maintainer; find the address
 on their profile.
 
-You will get an answer within **72 hours**, and a fix within **30 days** for anything that is being
-exploited or that exposes seeds. If a fix takes longer, you will be told why and when to expect it.
-You are welcome to test against your own installation and your own data.
+The maintainer aims to answer within **72 hours**, and to fix within **30 days** anything that is
+being exploited or that exposes seeds. If a fix takes longer, you will be told why and when to
+expect it. You are welcome to test against your own installation and your own data.
 
 ## What is protected, and what is not
 
