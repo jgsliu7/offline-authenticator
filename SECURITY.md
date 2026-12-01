@@ -41,7 +41,7 @@ exits, when the extension is reloaded, updated or disabled, and at every lock.
 - other browser extensions you install. They cannot read this extension's storage, but one with
   debugging privileges can attach to its pages. Install few.
 - clipboard managers, and clipboard histories that sync to the cloud. A code you copied stays
-  there until something else is copied, but it expires within thirty seconds. A secret copied from
+  there until something else is copied, but it expires with its period, thirty seconds usually. A secret copied from
   the edit screen does not expire: that screen says so, and it is the only place where the extension
   puts a secret on the clipboard.
 - hibernation files and crash dumps, which may contain memory.
@@ -66,8 +66,8 @@ exits, when the extension is reloaded, updated or disabled, and at every lock.
   reject `innerHTML`. The extension never writes to the console.
 - Everything read from a file is validated before any expensive work: the format, the version, the
   key derivation parameters, the size, and every field of every account after decryption. A name
-  may not contain line breaks, control characters or the marks that change the writing direction,
-  so that an imported file cannot pass one issuer off as another.
+  may not contain a line break, a control character, a zero-width character or a mark that changes
+  the writing direction, so that an imported file cannot pass one issuer off as another.
 - Seeing a secret, replacing the account list and exporting a backup each ask for the master
   password again. Deleting everything takes a typed word, not two clicks.
 - When two pages write at once, a write is refused if another page changed the vault in the

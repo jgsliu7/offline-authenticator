@@ -113,8 +113,9 @@ the manage page shows what happened and leaves the list it had, so that importin
   refuses it.
 - Nothing is written to the console.
 - Everything read from storage or from a file is validated by `vault.js` before any slow work. A name,
-  an issuer or an account never holds a line break, a control character or a mark that changes the
-  writing direction: an imported file could use one to pass an issuer off as another.
+  an issuer or an account never holds a line break, a control character, a zero-width character or a
+  mark that changes the writing direction: an imported file could use one to pass an issuer off as
+  another.
 - The content security policy is `default-src 'none'; script-src 'self'; style-src 'self';
   connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'`. Nothing loads from
   anywhere but the extension itself, in any way: not scripts, styles, images, frames or forms. Colours

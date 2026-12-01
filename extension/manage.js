@@ -18,9 +18,12 @@
 
   // A line that reports what just happened in one section.
   function statusLine() {
-    const el = h('p', { class: 'status-line', role: 'status', 'data-testid': 'status' });
+    const el = h('p', { class: 'status-line', role: 'status', tabindex: '-1', 'data-testid': 'status' });
     return {
       el,
+      // The line sits where the user was not looking, or the page scrolled on: bring the focus to it,
+      // and with the focus the view.
+      focus: () => el.focus(),
       set: (text, kind) => {
         el.textContent = text;
         el.className = 'status-line ' + (kind || '');
@@ -125,6 +128,7 @@
         form.hidden = true;
         start.hidden = false;
         status.set(t('exportedOne', state.accounts.length), 'ok');
+        status.focus();
         state.prefs = await MFA_STORE.setPrefs({ backupAt: UI.nowText() });
       },
     }, field(t('masterPasswordLabel'), password), error,
@@ -305,6 +309,7 @@
             review.replaceChildren();
             paste.value = '';   // what was pasted is in the vault now; the page should not keep a plaintext copy
             status.set(t('importedOne', replace.checked ? incoming.length : merged.length - before.length), 'ok');
+            status.focus();
           },
         }, t('importConfirm')));
       summary.focus();

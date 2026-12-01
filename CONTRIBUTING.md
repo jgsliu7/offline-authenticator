@@ -37,7 +37,8 @@ the repository's `devDependencies` and never ship.
 not a setting. Do not add `fetch`, do not add a host permission, do not add remote code.
 
 **Never build a page from a string.** Use `textContent` and `createElement`, or the `h()` helper in
-`ui.js`. The linter rejects `innerHTML`; that rule is there on purpose.
+`ui.js`. The linter rejects `innerHTML`; that rule is there on purpose. (The one exception is the
+static SVG icons in `ui.js`, which are constants.)
 
 **Never log.** The extension does not call `console` at all. A log line is a place where a seed
 could end up. The lint rules include ESLint's recommended set, which catches a misspelt variable
@@ -86,5 +87,5 @@ licensed under the Apache-2.0 licence of the repository.
 - Reading the code. The extension was written with AI assistance and has been read by independent
   automated reviewers, but not by a security professional. Reports of anything that looks wrong, in
   the crypto, the storage or the locking, are the most valuable contributions there are.
-- Translations. Adding a language is adding one file in `extension/_locales/` and one line in
-  `tests/harness.mjs` and `tests/static.test.mjs`.
+- Translations. Adding a language is adding one file in `extension/_locales/`, a case in
+  `language()` in `ui.js`, and the locale in `tests/extension.test.mjs`.

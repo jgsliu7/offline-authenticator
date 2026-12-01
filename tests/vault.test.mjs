@@ -281,6 +281,29 @@ await guard('vault', async () => {
     const replaced = await S.createVault(VECTOR_PASSWORD, [alice, carol, bob], third);
     check('with the current vault as the basis, the new vault is written',
       S.wasWrittenHere(JSON.parse(JSON.stringify(replaced.vault))) && (await V.open(replaced.key, await S.getVault())).payload.accounts.length === 3);
+    // Unlocking a vault of an older iteration count upgrades it in one go, and checks first.
+    const OLD = 1000000;
+    const oldSalt = V.randomBytes(16);
+    const oldKey = await V.deriveKey(VECTOR_PASSWORD, oldSalt, OLD);
+    const old = await S.storeAccounts(oldKey, [alice, bob], oldSalt, OLD);
+    const opened = await S.afterUnlock(VECTOR_PASSWORD, oldKey, old, (await V.open(oldKey, old)).payload);
+    check('a vault with an old iteration count is unlocked and upgraded at once',
+      opened.vault.kdf.iterations === V.RECOMMENDED_ITERATIONS && opened.vault.kdf.salt === old.kdf.salt
+      && (await V.open(opened.key, await S.getVault())).payload.accounts.length === 2 && S.wasWrittenHere(await S.getVault()));
+    const stale = await S.afterUnlock(VECTOR_PASSWORD, oldKey, old, { accounts: [alice] }).then(() => null, (e) => e.message);
+    check('unlocking on the basis of a vault that another page has replaced is refused', stale === S.CHANGED_MESSAGE && (await S.getVault()).data === opened.vault.data);
+    // Another page writes while the new key is being derived: the check right before the write refuses.
+    const old2 = await S.storeAccounts(oldKey, [alice], oldSalt, OLD);
+    const realDerive = V.deriveKey;
+    const during = await (async () => {
+      V.deriveKey = async (...args) => { await S.storeAccounts(key, [alice, carol], salt, 1000000); return realDerive(...args); };
+      try {
+        return await S.afterUnlock(VECTOR_PASSWORD, oldKey, old2, { accounts: [alice] }).then(() => null, (e) => e.message);
+      } finally {
+        V.deriveKey = realDerive;
+      }
+    })();
+    check('a write made by another page during the derivation is not written over', during === S.CHANGED_MESSAGE && (await V.open(key, await S.getVault())).payload.accounts.length === 2);
   }
 
   // ---- names: no line breaks, no control characters, no marks that change the writing direction

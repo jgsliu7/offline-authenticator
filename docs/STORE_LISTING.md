@@ -92,12 +92,13 @@ The Chinese listing:
 
 功能
 - 点一下即复制。输入可以筛选，方向键和回车也能用。
-- 点锁形按钮或按 Ctrl+L（Mac 上是 Cmd+L）立刻锁定。
+- 点锁形按钮或按 Ctrl+L（Mac 上是 Cmd+L）立刻锁定，会锁定扩展所有打开的窗口。
 - 加密备份：一个文件包含全部账号，用主密码加密。
 - 从备份文件或 otpauth:// 链接导入。文件格式有文档，仓库里还有一个 Python 小工具，不装扩展也能读备份。
 - 随时修改主密码。
 - 中英文界面，跟随系统显示浅色或深色。
 - 按键盘和读屏软件的使用习惯设计。
+- 全部删除要输入一个词确认，不是点两下。
 
 它防不住什么
 保险库解锁时，能用你这个浏览器的人就看得到验证码。离开时请锁屏，或者选更严格的锁定策略。把第二重验证放在登录用的浏览器里，等于两重验证放在一处：在意的账号请用另一台设备。
@@ -162,7 +163,7 @@ for this; paste:
 
 > Click **Agree and continue**, set any master password of at least 8 characters that is not a
 > common one (for example `river stone lantern 42`), and click **Finish**. Click **+ Add account**
-> and paste the public test seed `JBSWY3DPEHPK3PXP` with any name. Click a row to copy its code.
+> and paste the public test secret `JBSWY3DPEHPK3PXP` into the Secret field, with any name. Click a row to copy its code.
 > The sliders button in the top right opens the manage page, where backup, import, the lock
 > policy and reset are. There is no network traffic and no account.
 

@@ -316,6 +316,24 @@ await guard('pages', async () => {
   check('with twelve accounts the popup fits in 600px: the list scrolls and the footer stays in view',
     geometry.page <= 600 && geometry.footerBottom <= 600 && geometry.listScrolls && geometry.rows === 12, geometry);
   await many.send('Emulation.clearDeviceMetricsOverride');
+  // The list holds at most a thousand accounts; the thousand-and-first is refused with a reason.
+  const secretAt = (i) => 'AAAAAA' + String.fromCharCode(65 + Math.floor(i / 676) % 26) + 'AAA' + String.fromCharCode(65 + Math.floor(i / 26) % 26) + 'AAA' + String.fromCharCode(65 + (i % 26)) + 'A';
+  const thousand = Array.from({ length: 1000 }, (_, i) => ({ id: 'a' + String(i).padStart(15, '0'), name: 'Service' + i + ':user', secret: secretAt(i) }));
+  await many.run(`(async () => { const vault = await MFA_STORE.getVault(); const key = await MFA_STORE.unlockedKey(vault, await MFA_STORE.getPrefs());
+    const accounts = ${JSON.stringify(thousand)}.map((account) => MFA_VAULT.normalizeAccount(account));
+    return !!(await MFA_STORE.writeAccounts(key, vault, accounts)); })()`);
+  await many.click(id('lock'));   // storage in this suite is memory only, so the page is rebuilt by locking and unlocking
+  await many.until(exists(id('unlock-input')));
+  await unlockWith(many, MASTER);
+  await many.until(`${count(ROW)} === 1000`);
+  await many.click(id('add-open'));
+  await many.until(exists(id('secret')));
+  await many.type(id('name'), 'Service1000:user');
+  await many.type(id('secret'), 'MFRGGZDFMZTWQ2LK');
+  await many.click(id('save'));
+  check('the thousand-and-first account is refused with a reason', (await many.run(text(id('error')))) === '最多只能保存 1000 个账号。' && (await many.run(exists(id('secret')))));
+  await many.click(id('back'));
+  await many.until(exists(id('search')));
   await many.close();
 
   // ------------------------------------------------------------------ the manage page without an extension
@@ -345,9 +363,16 @@ await guard('pages', async () => {
   await full.until(`!document.querySelector(${JSON.stringify(id('unlock'))}).disabled`);
   await unlockWith(full, MASTER);
   await full.until(exists(id('export-start')));
+  await full.click(id('export-start'));
+  await full.until(exists(id('export-password')));
+  await full.type(id('export-password'), MASTER);
+  await full.click(id('export-confirm'));
+  await full.until(`${text(id('status'))} !== ''`);
+  check('after an export the focus is on the line that says so', (await full.run('document.activeElement.dataset.testid')) === 'status');
   const letter = (n) => String.fromCharCode(65 + (n % 26));
   const letters = (i) => 'AAAAAA' + letter(Math.floor(i / 676)) + 'AAA' + letter(Math.floor(i / 26)) + 'AAA' + letter(i) + 'A';   // 16 letters A-Z: a valid, distinct seed
   const tooMany = Array.from({ length: 1001 }, (_, i) => 'otpauth://totp/Service' + i + ':user?secret=' + letters(i)).join('\n');
+  await full.run(`document.querySelectorAll(${JSON.stringify(id('status'))})[0].blur()`);
   await full.type(id('import-text'), tooMany);
   await full.click(id('import-parse'));
   await full.until(`${texts(id('error'))}.includes('最多只能保存 1000 个账号。')`);   // each section has its own error line

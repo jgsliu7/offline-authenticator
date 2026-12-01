@@ -154,11 +154,11 @@
   "copyCodeInvalidSpoken": { "message": "$1: the secret is not valid." },
   "lockChoicesLabel": { "message": "When to ask for the master password" },
   "importChoicesLabel": { "message": "How to import" },
-  "revealClipboardNote": { "message": "What you copy stays in the clipboard, and in the clipboard history of your system." },
+  "revealClipboardNote": { "message": "What you copy stays in the clipboard, and may also stay in your system's clipboard history." },
   "nameHasControlChars": { "message": "The name must not contain line breaks or control characters." },
   "resetTypePrompt": { "message": "Type DELETE to confirm" },
   "resetWord": { "message": "DELETE" },
   "vaultChangedElsewhere": { "message": "The accounts were changed in another window meanwhile. Check the list, then try again." },
   "tooManyAccounts": { "message": "The list holds at most $1 accounts." },
-  "passwordUnusualMarks": { "message": "It holds a character from a Unicode block that is still being filled in. Use ordinary letters." }
+  "passwordUnusualMarks": { "message": "The password contains a character from a Unicode block that is still being filled in. Use ordinary letters." }
 }

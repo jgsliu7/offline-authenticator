@@ -189,14 +189,17 @@
   // To call once a password has unlocked the vault. Remembers the key unless the policy is "always",
   // and brings an old iteration count up to the recommended one. Returns the current envelope and key.
   async function afterUnlock(password, keyBytes, envelope, payload) {
+    // Another page may have changed the vault while this page was deriving the key. Nothing below
+    // may then touch storage: the upgrade would write an old list over a new one.
+    await assertCurrent(envelope);
     let vault = envelope;
     let key = keyBytes;
     if (envelope.kdf.iterations < MFA_VAULT.RECOMMENDED_ITERATIONS) {
       const salt = MFA_VAULT.fromBase64(envelope.kdf.salt);
       key = await MFA_VAULT.deriveKey(password, salt, MFA_VAULT.RECOMMENDED_ITERATIONS);
+      await assertCurrent(envelope);   // and again right before the write, after the slow part
       vault = await storeAccounts(key, payload.accounts, salt, MFA_VAULT.RECOMMENDED_ITERATIONS);
     }
-    await assertCurrent(envelope);   // another page may have changed the accounts meanwhile
     await keepIfAllowed(key, vault);
     return { vault, key };
   }

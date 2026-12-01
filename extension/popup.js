@@ -474,6 +474,7 @@
       const data = accountFromForm(name.value, secret.value, error, name, secret);
       if (!data) return;
       if (state.accounts.some((item) => item.secret === data.secret)) return showError(error, t('secretDuplicate'), secret);
+      if (state.accounts.length >= MFA_VAULT.MAX_ACCOUNTS) return showError(error, t('tooManyAccounts', MFA_VAULT.MAX_ACCOUNTS));
       let account;
       try {
         account = MFA_VAULT.normalizeAccount(Object.assign({ id: MFA_VAULT.newId(), added: UI.nowText() }, data));

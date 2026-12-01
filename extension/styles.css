@@ -488,12 +488,10 @@ button.icon:active {
 
 .row .icon {
   flex: none;
-  opacity: 0.55;
 }
 
-.row:hover .icon,
-.row .icon:focus-visible {
-  opacity: 1;
+.row:hover .icon {
+  color: var(--fg);
 }
 
 .empty {

@@ -82,8 +82,8 @@ expire either. A deletion can be undone for a few seconds.
   accounts to another computer.
 - *Import* reads a backup file, the `accounts.js` of version 1.x (it sits in the folder of that old
   extension), or `otpauth://` links pasted one per line. You can add to your list or replace it; replacing asks for the master password.
-- *Change master password*, *Lock* (the lock policy) and *Reset*, which deletes everything once you
-  have typed a word to confirm.
+- *Change master password*, *Lock* (the lock policy) and *Reset*, which deletes every account once
+  you have typed a word to confirm.
 
 ### Reading a backup without the extension
 

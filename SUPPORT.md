@@ -21,7 +21,7 @@ Do not open an issue. Report it privately; see [SECURITY.md](SECURITY.md).
 Without the master password, nothing can open it; that is the point of the encryption. If you have a
 backup file and remember the password, the [recovery tool](tools/recover.py) reads it without the
 extension. If the password is gone, the accounts are gone: reset, and set the accounts up again with
-the services (every service lets you re-enrol a authenticator).
+the services (every service lets you re-enrol an authenticator).
 
 ## Contributing
 

@@ -10,7 +10,8 @@ import path from 'node:path';
 import { launchPipe, tmpDir, byTestid as id, exists, visible, hidden, text, texts, count, EXT, ROOT, sleep } from './harness.mjs';
 import { check, finish, guard } from './check.mjs';
 import { SEED10, SEED20, SEED32, SEED_URI, SEED_HALF20, SEED10X2, MASTER } from './samples.mjs';
-import { nodeDecrypt } from './referee.mjs';
+import crypto from 'node:crypto';
+import { nodeDecrypt, nodeEncrypt } from './referee.mjs';
 
 // The interface follows the language of the browser, which differs between machines, so the
 // expected texts are taken from the catalog the browser actually uses.
@@ -491,10 +492,30 @@ await guard('extension', async () => {
   check('and leave nothing in the session area', (await popup.run('chrome.storage.session.get("key")')).key === undefined);
   await popup.close();
 
+  // ------------------------------------------------------------------ a vault of an older iteration count
+  // Vaults of earlier builds carry a lower count; unlocking one must upgrade it in the same step.
+  // This replaces the wizard's vault, so it runs after everything else that expects that vault.
+  {
+    popup = await browser.open(pageUrl());
+    await settled(popup);
+    const accounts = [
+      { id: 'f' + '0'.repeat(15), name: 'Old:one', secret: SEED10 }, { id: 'f' + '1'.repeat(15), name: 'Old:two', secret: SEED20 }];
+    const envelope = nodeEncrypt(NEW_MASTER, JSON.stringify({ accounts }), { salt: crypto.randomBytes(16), iv: crypto.randomBytes(12), iterations: 1000000 });
+    await popup.run(`chrome.storage.local.set({ vault: ${JSON.stringify(envelope)} })`);
+    await popup.close();
+    popup = await browser.open(pageUrl());
+    await settled(popup);
+    await unlockWith(popup, NEW_MASTER);
+    await popup.until(exists(ROW));
+    check('a vault with an older iteration count unlocks at the first try and is upgraded',
+      (await popup.run(count(ROW))) === 2 && (await storedVault(popup)).kdf.iterations === 3100000);
+    check('nothing private reached the disk through the upgrade either', (await foundOnDisk()).length === 0);
+    await popup.close();
+  }
   // ------------------------------------------------------------------ the manage page resets, with the typed word
   manage = await browser.open(manageUrl());
   await settled(manage);
-  await unlockWith(manage, MASTER);
+  await unlockWith(manage, NEW_MASTER);
   await manage.until(exists(id('export-start')));
   await manage.click(id('reset-start'));
   await manage.until(exists(id('reset-word')));
