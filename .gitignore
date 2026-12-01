@@ -1,0 +1,7 @@
+node_modules/
+dist/
+__pycache__/
+*.pyc
+.DS_Store
+# Captures for docs/store; tests/screenshots.mjs regenerates them.
+docs/screenshots/raw/

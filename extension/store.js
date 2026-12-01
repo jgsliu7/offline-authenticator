@@ -1,0 +1,230 @@
+// Where things are kept, and for how long the vault stays unlocked.
+//
+//   chrome.storage.local    on disk, survives restarts   the encrypted vault and the preferences
+//   chrome.storage.session  in memory only               the derived key, only while unlocked
+//
+// The session area is cleared by Chrome when the browser exits and when the extension is reloaded,
+// updated or disabled. Nothing that could decrypt the vault is ever written to disk.
+//
+// Outside an extension (for example when popup.html is opened as a plain page in tests) both areas
+// are kept in memory instead.
+(function () {
+  'use strict';
+
+  const KEYS = { vault: 'vault', prefs: 'prefs', key: 'key', stamp: 'stamp', active: 'active' };
+  const LOCK_POLICIES = ['untilExit', 'idle15', 'always'];
+  const DEFAULT_LOCK_POLICY = 'untilExit';
+  const IDLE_MS = 15 * 60 * 1000;
+
+  const real = typeof chrome !== 'undefined' && !!chrome.storage &&
+    !!chrome.storage.local && !!chrome.storage.session;
+
+  const memory = { local: new Map(), session: new Map() };
+  function memoryArea(name) {
+    const map = memory[name];
+    const clone = (value) => (value === undefined ? undefined : JSON.parse(JSON.stringify(value)));
+    return {
+      get: async (keys) => {
+        const out = {};
+        for (const key of [].concat(keys)) if (map.has(key)) out[key] = clone(map.get(key));
+        return out;
+      },
+      set: async (items) => {
+        for (const [key, value] of Object.entries(items)) map.set(key, clone(value));
+      },
+      remove: async (keys) => {
+        for (const key of [].concat(keys)) map.delete(key);
+      },
+    };
+  }
+
+  const local = real ? chrome.storage.local : memoryArea('local');
+  const session = real ? chrome.storage.session : memoryArea('session');
+
+  // ---------------------------------------------------------------- preferences and vault
+
+  async function getPrefs() {
+    const stored = (await local.get(KEYS.prefs))[KEYS.prefs];
+    const prefs = Object.assign({}, { lockPolicy: DEFAULT_LOCK_POLICY }, stored && typeof stored === 'object' ? stored : {});
+    if (!LOCK_POLICIES.includes(prefs.lockPolicy)) prefs.lockPolicy = DEFAULT_LOCK_POLICY;
+    return prefs;
+  }
+
+  async function setPrefs(patch) {
+    const prefs = Object.assign(await getPrefs(), patch);
+    await local.set({ [KEYS.prefs]: prefs });
+    return prefs;
+  }
+
+  async function getVault() {
+    return (await local.get(KEYS.vault))[KEYS.vault] || null;
+  }
+
+  // Every write goes through here, so this is the one place that remembers what this page last
+  // stored. Pages use it to tell their own writes from changes made elsewhere.
+  let lastWritten = null;
+
+  async function setVault(envelope) {
+    lastWritten = envelope;
+    await local.set({ [KEYS.vault]: envelope });
+  }
+
+  // True when two envelopes are the same file. Chrome hands stored objects back with their keys
+  // sorted, so they are compared field by field.
+  function sameVault(a, b) {
+    return !!a && !!b && a.data === b.data && a.cipher.iv === b.cipher.iv && a.kdf.salt === b.kdf.salt && a.kdf.iterations === b.kdf.iterations;
+  }
+
+  function wasWrittenHere(envelope) {
+    return sameVault(lastWritten, envelope);
+  }
+
+  function removeVault() {
+    return local.remove(KEYS.vault);
+  }
+
+  // Encrypts the accounts with `keyBytes`, `salt` and `iterations`, stores the result and returns the
+  // new envelope. The IV is fresh every time.
+  async function storeAccounts(keyBytes, accounts, salt, iterations) {
+    const { envelope } = await MFA_VAULT.seal(keyBytes, { accounts }, { salt, iterations });
+    await setVault(envelope);
+    return envelope;
+  }
+
+  // Re-encrypts with the same key, salt and iteration count as `envelope`, the vault the page takes
+  // for current. If another page has stored something else in the meantime, nothing is written:
+  // the other page's accounts would be lost. The caller reports the failure and reads storage again.
+  async function writeAccounts(keyBytes, envelope, accounts) {
+    if (!sameVault(await getVault(), envelope)) throw new Error('the vault was changed elsewhere');
+    return storeAccounts(keyBytes, accounts, MFA_VAULT.fromBase64(envelope.kdf.salt), envelope.kdf.iterations);
+  }
+
+  // ---------------------------------------------------------------- unlock state
+
+  // Identifies the key a vault needs: it changes with the salt, the iteration count or the password.
+  function stampOf(envelope) {
+    return envelope.kdf.salt + '|' + envelope.kdf.iterations;
+  }
+
+  async function readSession() {
+    const stored = await session.get([KEYS.key, KEYS.stamp, KEYS.active]);
+    return {
+      key: typeof stored[KEYS.key] === 'string' ? stored[KEYS.key] : null,
+      stamp: stored[KEYS.stamp] || null,
+      active: stored[KEYS.active] || 0,
+    };
+  }
+
+  // Keeps the derived key in memory so the user is not asked again. Never called for the "always"
+  // policy. The key is stored as base64 because the session area only holds serialisable values.
+  // Like setVault above: the page remembers what it stored so that it can recognise the change
+  // notification as its own.
+  let lastUnlock = null;
+
+  function rememberUnlock(keyBytes, envelope) {
+    lastUnlock = { [KEYS.key]: MFA_VAULT.toBase64(keyBytes), [KEYS.stamp]: stampOf(envelope) };
+    return session.set({ ...lastUnlock, [KEYS.active]: Date.now() });
+  }
+
+  // True when a session change carries the key and stamp this page itself stored.
+  function wasUnlockedHere(changes) {
+    return !!lastUnlock && changes[KEYS.key].newValue === lastUnlock[KEYS.key] && changes[KEYS.stamp].newValue === lastUnlock[KEYS.stamp];
+  }
+
+  function forgetUnlock() {
+    return session.remove([KEYS.key, KEYS.stamp, KEYS.active]);
+  }
+
+  function touch() {
+    return session.set({ [KEYS.active]: Date.now() });
+  }
+
+  // The unlocked key, if there is one in memory that the lock policy still allows. Does not count as
+  // activity, so a timer may call it.
+  async function peekUnlockedKey(envelope, prefs) {
+    if (!envelope) return null;
+    const state = await readSession();
+    if (!state.key || state.stamp !== stampOf(envelope)) return null;
+    if (prefs.lockPolicy === 'always') return null;
+    if (prefs.lockPolicy === 'idle15' && Date.now() - state.active > IDLE_MS) return null;
+    const bytes = MFA_VAULT.fromBase64(state.key);
+    return bytes && bytes.length === 32 ? bytes : null;
+  }
+
+  // Same, and records that the user is active now.
+  async function unlockedKey(envelope, prefs) {
+    const key = await peekUnlockedKey(envelope, prefs);
+    if (key) await touch();
+    return key;
+  }
+
+  // ---------------------------------------------------------------- unlocking, locking, creating
+
+  // Derives the key for a password and checks it against the vault. Throws VaultError.
+  async function unlock(password, envelope) {
+    const parts = MFA_VAULT.inspectEnvelope(envelope);   // refuses a bad file before any slow work
+    const key = await MFA_VAULT.deriveKey(password, parts.salt, parts.iterations);
+    const { payload } = await MFA_VAULT.open(key, envelope);
+    return { key, payload };
+  }
+
+  // True when the password unlocks the vault. Used to ask again before something sensitive.
+  async function verifyPassword(password, envelope) {
+    try {
+      await unlock(password, envelope);
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  // To call once a password has unlocked the vault. Remembers the key unless the policy is "always",
+  // and brings an old iteration count up to the recommended one. Returns the current envelope and key.
+  async function afterUnlock(password, keyBytes, envelope, payload, prefs) {
+    let vault = envelope;
+    let key = keyBytes;
+    if (envelope.kdf.iterations < MFA_VAULT.RECOMMENDED_ITERATIONS) {
+      const salt = MFA_VAULT.fromBase64(envelope.kdf.salt);
+      key = await MFA_VAULT.deriveKey(password, salt, MFA_VAULT.RECOMMENDED_ITERATIONS);
+      vault = await storeAccounts(key, payload.accounts, salt, MFA_VAULT.RECOMMENDED_ITERATIONS);
+    }
+    if (prefs.lockPolicy !== 'always') await rememberUnlock(key, vault);
+    return { vault, key };
+  }
+
+  function lock() {
+    return forgetUnlock();
+  }
+
+  // Creates a vault holding `accounts`, encrypted with a master password and a fresh salt, stores it
+  // and returns { vault, key }. Used for first setup (with no accounts) and for a password change.
+  async function createVault(password, accounts, prefs) {
+    const salt = MFA_VAULT.randomBytes(16);
+    const key = await MFA_VAULT.deriveKey(password, salt, MFA_VAULT.RECOMMENDED_ITERATIONS);
+    const vault = await storeAccounts(key, accounts, salt, MFA_VAULT.RECOMMENDED_ITERATIONS);
+    if (prefs.lockPolicy !== 'always') await rememberUnlock(key, vault);
+    return { vault, key };
+  }
+
+  async function resetVault() {
+    await forgetUnlock();
+    await removeVault();
+  }
+
+  // Reports changes made by other pages of the extension, such as the manage page importing accounts
+  // or the popup locking the vault.
+  function onChanged(listener) {
+    if (real && chrome.storage.onChanged) {
+      chrome.storage.onChanged.addListener((changes, area) => listener(changes, area));
+    }
+  }
+
+  globalThis.MFA_STORE = {
+    isExtension: real,
+    KEYS,
+    LOCK_POLICIES,
+    getPrefs, setPrefs, getVault, setVault, wasWrittenHere, removeVault, writeAccounts, storeAccounts,
+    stampOf, peekUnlockedKey, unlockedKey, wasUnlockedHere, unlock, verifyPassword, afterUnlock, lock, touch,
+    createVault, resetVault, onChanged,
+  };
+})();

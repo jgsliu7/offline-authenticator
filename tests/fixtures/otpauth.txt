@@ -1,0 +1,2 @@
+otpauth://totp/Pasted:first?secret=JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP&issuer=Pasted
+otpauth://totp/Pasted:second?secret=GEZDGNBVGY3TQOJQ&digits=8&period=60&algorithm=SHA256

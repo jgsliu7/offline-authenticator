@@ -1,0 +1,22 @@
+# Secret scanning for CI and `gitleaks git`/`gitleaks dir`. The default rules are kept; this file
+# only lists what is public on purpose.
+title = "offline-authenticator"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "public test data"
+paths = [
+    '''extension/common-passwords\.js''',   # published list of common passwords
+    '''tests/samples\.mjs''',               # sample seeds from the RFCs
+    '''tests/vector\.mjs''',                # published reference vector
+    '''tests/fixtures/''',
+    '''docs/FORMAT\.md''',
+]
+# The public sample seeds that the tests use, wherever they appear.
+regexes = [
+    '''GEZDGNBVGY3TQOJ''',      # the seed of the RFC 4226 and RFC 6238 test vectors, and its broken variants
+    '''JBSWY3DPEHPK3PX''',      # the HOTP seed of those vectors
+    '''MFRGGZDFMZTWQ2LK''',     # the example seed of the Key-URI format
+]

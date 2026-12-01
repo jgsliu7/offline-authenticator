@@ -1,0 +1,139 @@
+# Architecture
+
+A short map for anyone who wants to change something. About 2,000 lines of JavaScript in total.
+
+## Pages
+
+| Page | Opened | For |
+| --- | --- | --- |
+| `popup.html` (`popup.js`) | the toolbar icon | everyday use: unlock, copy a code, add or edit an account |
+| `manage.html` (`manage.js`) | in a tab, from the popup's sliders button | backup, import, master password, lock policy, reset |
+
+There is no background worker. Everything happens in a page while it is open, which is why the
+extension needs neither the `alarms` permission nor a service worker. The manage page lives in a tab
+because file pickers and downloads need a page that stays open when the focus moves.
+
+## Scripts
+
+Both pages load these, in this order:
+
+| File | Does | Depends on |
+| --- | --- | --- |
+| `common-passwords.js` | Generated data: the ten thousand most common passwords | — |
+| `totp.js` | Base32, HOTP and TOTP. HMAC keys are cached per account id | WebCrypto |
+| `vault.js` | The [format](FORMAT.md): validation, key derivation, sealing and opening, parsing `otpauth://` links and the old `accounts.js` | WebCrypto, `totp.js` |
+| `store.js` | Storage, lock state, and the operations that combine them | `vault.js` |
+| `ui.js` | Translations, the `h()` builder for page elements, the clipboard, the master-password rules, labels and icons | `chrome.i18n` |
+
+`vault.js` and `totp.js` do not touch the page or Chrome's APIs, so the Node test suites can load
+them directly.
+
+## Data
+
+`chrome.storage.local`, on disk:
+
+| Key | Value |
+| --- | --- |
+| `vault` | the envelope of [FORMAT.md](FORMAT.md): every account, encrypted |
+| `prefs` | `lockPolicy`, plus `backupAt` and `backupHintDismissed` once set |
+
+`chrome.storage.session`, in memory only, cleared when the browser exits or the extension is
+reloaded, updated or disabled:
+
+| Key | Value |
+| --- | --- |
+| `key` | the 32-byte key, base64. Chrome's session area holds only serialisable values, so this is the key itself, not a `CryptoKey` object |
+| `stamp` | `salt|iterations` of the vault the key belongs to. Changes when the password changes |
+| `active` | when the user was last active, for the idle policy |
+
+Outside an extension, for instance when a page is opened as a plain file in the tests, both areas
+are maps in memory.
+
+## Locking
+
+Every page starts with `boot()`:
+
+1. No vault: the first-run flow.
+2. A key is in the session area, its stamp matches the vault and the lock policy allows it: open
+   the vault with it.
+3. Otherwise: ask for the master password.
+
+| Policy | When the key is kept |
+| --- | --- |
+| `untilExit` (default) | in the session area until the browser exits or the extension is reloaded |
+| `idle15` | the same, and only if the user was active in the last 15 minutes. Opening the popup, and any key pressed or click in either page, counts as activity; a page that is open re-checks every 30 seconds |
+| `always` | never in the session area. The page keeps it in a variable for as long as it is open, and asks again next time |
+
+Unlocking derives the key, opens the vault (which proves the password), and then `afterUnlock`
+stores the key if the policy allows it and, if the file's iteration count is below the recommended
+one, re-encrypts with the higher count right away.
+
+Locking removes the three session values and drops the page's copy of the key. The other page,
+if open, notices through `chrome.storage.onChanged` and rebuilds itself in its locked state.
+
+## Rebuilding the page
+
+The pages do not update elements in place. Every change goes through `boot()` again, which reads
+storage and shows the state that follows from it. A message such as "Added GitHub:alice" or an
+"Undo" button travels in `afterRender` and is shown once the new page is up.
+
+A page must not rebuild in response to its own writes, or that message would be wiped at once.
+`MFA_STORE.wasWrittenHere()` and `MFA_STORE.wasUnlockedHere()` tell a page's own writes from other
+pages'. They compare field by field, because Chrome hands stored objects back with their keys
+sorted, so comparing serialised text would never match.
+
+The other way round, a page must not write over another page's write. `chrome.storage` has no
+compare-and-set, so `MFA_STORE.writeAccounts()` does the next best thing: it reads storage first
+and refuses unless the vault there is still the one the page read. The caller reports that the
+change could not be saved and rebuilds from storage, so nothing is lost without a message.
+
+## Rules the code lives by
+
+- Text goes into the page with `textContent` or `createElement`. Never `innerHTML`; the linter
+  refuses it.
+- Nothing is written to the console.
+- Everything read from storage or from a file is validated by `vault.js` before any slow work.
+- The content security policy is `script-src 'self'; object-src 'self'; connect-src 'none'`.
+- Every string the interface shows is in both catalogs under `_locales/`.
+- Randomness comes from `crypto.getRandomValues` only.
+
+## Decisions and their reasons
+
+**PBKDF2, not Argon2id.** WebCrypto offers PBKDF2 and no memory-hard function, and the extension has
+no third-party code. To make up for it the iteration count is 3.1 million, about five times OWASP's
+recommendation, and common passwords are refused.
+
+**A fixed iteration count, not one calibrated per device.** A fixed value behaves the same
+everywhere, which is what a documented format shared with an independent tool needs. It takes about
+190 ms on an Apple Silicon Mac; a slow machine stays under a second. The count is stored in every
+file, so it can be raised later without breaking old backups, and the extension upgrades a file it
+meets with a lower count.
+
+**"Until the browser exits" as the default lock policy.** It is one password per browser session,
+which is what makes the extension pleasant enough to use daily; a password typed many times a day
+is a password people make short. The alternatives are one click away in the manage page, seeing a
+seed always asks again, and the documentation is explicit that an unlocked browser shows its codes.
+
+**No clipboard permission.** Every copy is a click, and a click is all Chrome needs to let a page
+write to the clipboard. The `extension` test suite proves it.
+
+**No download permission.** Exporting happens in the manage page, a normal tab, where the browser's
+own download works, which the `extension` suite checks. The popup is the wrong place for it: it
+closes as soon as the focus moves, and a file dialog moves the focus.
+
+**One password for the vault and for backups.** A separate backup password would be one more thing
+to forget, while the backup is sealed with the same key derivation as the vault, so it is no easier
+to crack.
+
+**No export in plain text, but a recovery tool.** The worry with encryption is being locked out of
+your own data. The answer is not a plain export that leaks; it is a format anyone can implement,
+documented and tested, with a tool that needs nothing but Python.
+
+## Tests
+
+`tests/harness.mjs` opens the pages in two ways: as plain files with a small stub standing in for
+the extension APIs (`pages` suite), and as a real extension installed through Chrome's DevTools pipe
+(`extension` suite). `tests/referee.mjs` encrypts and decrypts with Node's own crypto, written from
+the specification alone, and referees the `vault` suite. The recovery tool was written from the
+specification alone as well; the `interop` suite makes the two implementations read each other's
+files.

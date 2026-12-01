@@ -1,0 +1,279 @@
+// The popup and the manage page, opened as plain files with the extension APIs stubbed. Everything
+// stays in memory, so every page starts without a vault.
+import fs from 'node:fs';
+import path from 'node:path';
+import vm from 'node:vm';
+import { launch, openFile, tmpDir, byTestid as id, exists, visible, text, texts, count, EXT } from './harness.mjs';
+import { check, finish, guard } from './check.mjs';
+import { SEED10, SEED20, SEED32, MASTER } from './samples.mjs';
+
+vm.runInThisContext(fs.readFileSync(path.join(EXT, 'totp.js'), 'utf8'));
+const T = globalThis.MFA_TOTP;
+
+const ROW = id('row');
+const CODE = id('code');
+const pause = (page, ms) => page.run(`new Promise((resolve) => setTimeout(resolve, ${ms}))`);
+
+// Stands in for the clipboard so the tests can see what would have been written.
+const stubClipboard = (page) => page.run("Object.defineProperty(navigator.clipboard, 'writeText', { configurable: true, value: async (value) => { window.__copied = value; } }); true");
+const copied = (page) => page.run('window.__copied');
+const WRONG = '主密码不对。';
+const shownCode = (page) => page.run(`document.querySelector(${JSON.stringify(ROW + ':not([hidden]) ' + CODE)}).textContent.replace(/ /g, '')`);
+const saysWrongPassword = (page) => page.until(`[...document.querySelectorAll(${JSON.stringify(id('error'))})].some((el) => el.textContent === ${JSON.stringify(WRONG)})`);
+
+async function setUp(page, { password = MASTER, lock = 'untilExit' } = {}) {
+  await page.until(exists(id('setup-continue')));
+  await page.click(id('setup-continue'));
+  await page.until(exists(id('pw1')));
+  await page.type(id('pw1'), password);
+  await page.type(id('pw2'), password);
+  await page.click(id('setup-continue'));
+  await page.until(exists(id('setup-finish')));
+  if (lock !== 'untilExit') await page.click(id('lock-' + lock));
+  await page.click(id('setup-finish'));
+  await page.until(exists(id('search')) + ' || ' + exists(id('unlock-input')));
+  // Under the every-time policy a fresh page starts locked, so the wizard is followed by the prompt.
+  if (await page.run(exists(id('unlock-input')))) {
+    await page.type(id('unlock-input'), password);
+    await page.click(id('unlock'));
+    await page.until(exists(id('search')));
+  }
+}
+
+async function addAccount(page, name, secret) {
+  await page.click(id('add-open'));
+  await page.until(exists(id('secret')));
+  if (name !== null) await page.type(id('name'), name);
+  await page.type(id('secret'), secret);
+  await page.click(id('save'));
+  await page.until(exists(id('search')));
+}
+
+// Waits until the n-th row shows a code, then checks it is the right one. A period can roll over
+// between reading and checking, so a mismatch is retried.
+async function codeIsRight(page, nth, secret, options, pattern = '\\d{3} \\d{3}') {
+  for (let attempt = 0; attempt < 4; attempt++) {
+    await page.until(`/^${pattern}$/.test(document.querySelectorAll(${JSON.stringify(CODE)})[${nth}].textContent)`);
+    const snap = await page.run(`({ now: Date.now(), shown: document.querySelectorAll(${JSON.stringify(CODE)})[${nth}].textContent.replace(/ /g, '') })`);
+    if ((await T.totp(secret, snap.now, options)) === snap.shown) return true;
+    await pause(page, 400);
+  }
+  return false;
+}
+
+async function unlockWith(page, password) {
+  // After a wrong try the button stays disabled for a moment, to slow down guessing.
+  await page.until(`!document.querySelector(${JSON.stringify(id('unlock'))}).disabled`);
+  await page.type(id('unlock-input'), password);
+  await page.click(id('unlock'));
+}
+
+let browser;
+const profile = tmpDir('offline-authenticator-pages-');
+await guard('pages', async () => {
+  browser = await launch({ profile });
+
+  // ------------------------------------------------------------------ first-time setup
+  const page = await openFile(browser, 'popup.html');
+  await page.until(exists(id('setup-continue')));
+  const consent = await page.run(text(id('view')));
+  check('first run shows the disclosure before anything else', /加密保存在这台设备上/.test(consent) && /无法连接网络/.test(consent) && /不需要登录/.test(consent) && (await page.run(count(id('pw1')))) === 0);
+  check('the page is in Chinese', (await page.run('document.documentElement.lang')) === 'zh-CN');
+  await page.click(id('setup-continue'));
+  await page.until(exists(id('pw1')));
+  check('the first password field has the focus', (await page.run('document.activeElement.dataset.testid')) === 'pw1');
+  check('password fields do not spell-check or auto-complete', (await page.run('[...document.querySelectorAll("input[type=password]")].every((el) => el.getAttribute("autocomplete") === "off" && el.getAttribute("spellcheck") === "false")')));
+
+  await page.type(id('pw1'), 'short');
+  await page.type(id('pw2'), 'short');
+  await page.click(id('setup-continue'));
+  check('a password under 8 characters is refused', (await page.run(text(id('error')))) === '至少要 8 个字符。' && (await page.run(exists(id('setup-finish')))) === false);
+  await page.type(id('pw1'), 'password1');
+  await page.type(id('pw2'), 'password1');
+  await page.click(id('setup-continue'));
+  check('a common password is refused', (await page.run(text(id('error')))) === '这个密码在常见密码表里，换一个吧。');
+  await page.type(id('pw1'), MASTER);
+  await page.type(id('pw2'), MASTER + 'x');
+  await page.click(id('setup-continue'));
+  check('two different passwords are refused', (await page.run(text(id('error')))) === '两次输入的不一样。');
+  await page.type(id('pw2'), MASTER);
+  await page.click(id('setup-continue'));
+  await page.until(exists(id('setup-finish')));
+  check('a good password leads to the lock policy step', (await page.run(count('[name=lock]'))) === 3 && (await page.run('(document.querySelector("[name=lock]:checked") || {}).value')) === 'untilExit');
+  await page.click(id('lock-idle15'));
+  await page.click(id('setup-finish'));
+  await page.until(exists(id('search')));
+  check('setup ends in the list, with a note that the password is set', (await page.run(text(id('status')))).startsWith('主密码已设置'));
+  check('the empty list says how to add an account', (await page.run(text(id('empty')))) === '还没有账号。点下面的按钮添加。' && (await page.run(count(ROW))) === 0);
+
+  // ------------------------------------------------------------------ adding accounts
+  await page.click(id('add-open'));
+  await page.until(exists(id('secret')));
+  check('the add form puts the focus on the secret, ready for a paste', (await page.run('document.activeElement.dataset.testid')) === 'secret');
+  await page.type(id('secret'), 'not a secret!');
+  await page.click(id('save'));
+  check('text that cannot be a secret is refused', (await page.run(text(id('error')))) === '这不是密钥：只能有字母 A 到 Z 和数字 2 到 7。');
+  await page.type(id('secret'), SEED10.slice(0, 15));
+  await page.click(id('save'));
+  check('a secret under 16 characters is refused', (await page.run(text(id('error')))) === '密钥的长度是 16 到 128 个字符。');
+  await page.type(id('secret'), SEED10.toLowerCase());
+  await page.click(id('save'));
+  check('a secret without a name is refused', (await page.run(text(id('error')))) === '给这个账号起个名字。');
+  await page.type(id('name'), 'GitHub:alice');
+  await page.click(id('save'));
+  await page.until(exists(ROW));
+  check('a secret in lower case is added', (await page.run(count(ROW))) === 1 && (await page.run(text('.issuer'))) === 'GitHub' && (await page.run(text('.account'))) === 'alice');
+  check('the row shows the right code', await codeIsRight(page, 0, SEED10));
+  check('the footer confirms the add', (await page.run(text(id('status')))) === '已添加 GitHub alice');
+  check('the row is a keyboard-operable button with a spoken label', (await page.run(`(() => { const r = document.querySelector(${JSON.stringify(ROW)}); return r.getAttribute('role') === 'button' && r.tabIndex === 0 && r.getAttribute('aria-label') === '复制 GitHub alice 的验证码'; })()`)));
+
+  await addAccount(page, null, 'otpauth://totp/ACME%20Co:bob@example.com?secret=' + SEED20 + '&issuer=ACME%20Co');
+  check('an otpauth link fills in issuer and account', (await page.run(count(ROW))) === 2 && (await page.run(texts('.issuer'))).join('|') === 'GitHub|ACME Co' && (await page.run(texts('.account'))).join('|') === 'alice|bob@example.com');
+  check('the otpauth row shows the right code', await codeIsRight(page, 1, SEED20));
+
+  await addAccount(page, 'BigCo:carol', 'otpauth://totp/ignored:label?secret=' + SEED32 + '&algorithm=SHA256&digits=8&period=60');
+  check('a typed name wins, the parameters of the link are kept', (await page.run(count(ROW))) === 3 && (await page.run(texts('.issuer')))[2] === 'BigCo' && (await page.run(texts('.account')))[2] === 'carol');
+  check('an 8-digit code is shown in two halves and is the right one', await codeIsRight(page, 2, SEED32, { algorithm: 'SHA-256', digits: 8, period: 60 }, '\\d{4} \\d{4}'));
+
+  await page.click(id('add-open'));
+  await page.until(exists(id('secret')));
+  await page.type(id('name'), 'Again:alice');
+  await page.type(id('secret'), 'jbsw y3dp ehpk 3pxp');
+  await page.click(id('save'));
+  check('a secret that is already listed is refused, spacing and case aside', (await page.run(text(id('error')))) === '这个密钥已经在列表里了。');
+  await page.type(id('secret'), 'otpauth://hotp/x?secret=' + SEED10);
+  await page.click(id('save'));
+  check('a hotp link is refused with a reason', (await page.run(text(id('error')))) === '不支持按次数计数的验证码（hotp）。');
+  await page.click(id('back'));
+  await page.until(exists(id('search')));
+
+  // ------------------------------------------------------------------ the list
+  await stubClipboard(page);
+  await page.type(id('search'), 'carol');
+  check('typing filters the list', (await page.run(count(ROW + ':not([hidden])'))) === 1);
+  await page.press('Enter');
+  check('Enter copies the code of the selected row', (await copied(page)) === (await shownCode(page)));
+  await page.type(id('search'), 'zzz');
+  check('no match shows a hint and keeps the add button', (await page.run(count(ROW + ':not([hidden])'))) === 0 && (await page.run(exists(id('empty'))) && (await page.run(visible(id('add-open'))))));
+  await page.press('Escape');
+  check('Escape clears the filter', (await page.run(count(ROW + ':not([hidden])'))) === 3);
+  await page.press('ArrowDown');
+  await page.press('ArrowDown');
+  check('ArrowDown twice selects the third row', (await page.run(`[...document.querySelectorAll(${JSON.stringify(ROW)})].findIndex((r) => r.classList.contains('selected'))`)) === 2);
+  await page.press('ArrowUp');
+  check('ArrowUp goes back to the second row', (await page.run(`[...document.querySelectorAll(${JSON.stringify(ROW)})].findIndex((r) => r.classList.contains('selected'))`)) === 1);
+
+  // ------------------------------------------------------------------ edit, secret, delete, undo
+  await page.click(id('edit'), 0);
+  await page.until(exists(id('rename')));
+  check('the edit form shows the account', (await page.run(`document.querySelector(${JSON.stringify(id('name'))}).value`)) === 'GitHub:alice');
+  await page.type(id('name'), 'GitLab:alice');
+  await page.click(id('rename'));
+  await page.until(exists(id('search')));
+  check('renaming is saved and confirmed', (await page.run(texts('.issuer')))[0] === 'GitLab' && (await page.run(text(id('status')))) === '已改名为 GitLab:alice');
+
+  await page.click(id('edit'), 0);
+  await page.until(exists(id('reveal')));
+  check('the secret is not shown before the master password is given', (await page.run(exists(id('secret-value')))) === false && (await page.run(`document.querySelector(${JSON.stringify(id('view'))}).textContent.includes(${JSON.stringify(SEED10)})`)) === false);
+  await page.click(id('reveal'));
+  await page.until(exists(id('reveal-password')));
+  await page.type(id('reveal-password'), 'wrong password');
+  await page.click(id('reveal-verify'));
+  await saysWrongPassword(page);
+  check('a wrong master password does not reveal the secret', (await page.run(exists(id('secret-value')))) === false);
+  check('the password field is emptied after a failed try', (await page.run(`document.querySelector(${JSON.stringify(id('reveal-password'))}).value`)) === '');
+  await page.type(id('reveal-password'), MASTER);
+  await page.click(id('reveal-verify'));
+  await page.until(exists(id('secret-value')));
+  check('the right master password reveals the secret and an otpauth link', (await page.run(text(id('secret-value')))) === SEED10 && (await page.run(text(id('otpauth')))) === 'otpauth://totp/GitLab%3Aalice?secret=' + SEED10 + '&issuer=GitLab');
+
+  await page.click(id('delete'));
+  check('the first click on Delete only arms it', (await page.run(`document.querySelector(${JSON.stringify(id('delete'))}).dataset.armed`)) === 'true' && (await page.run(text(id('delete')))) === '再点一次确认删除');
+  await page.click(id('delete'));
+  await page.until(`${count(ROW)} === 2`);
+  check('the second click deletes, with an Undo button', (await page.run(text(id('status')))) === '已删除 GitLab alice' && (await page.run(exists(id('undo')))));
+  await page.click(id('undo'));
+  await page.until(`${count(ROW)} === 3`);
+  check('Undo puts the account back', (await page.run(texts('.account'))).join('|') === 'alice|bob@example.com|carol');
+
+  check('after three accounts a backup is suggested once', await page.run(visible(id('backup-hint'))));
+  await page.click(id('backup-dismiss'));
+  await pause(page, 200);
+  check('the backup hint can be dismissed', (await page.run(exists(id('backup-hint')))) === false);
+
+  // ------------------------------------------------------------------ locking
+  await page.click(id('lock'));
+  await page.until(exists(id('unlock-input')));
+  check('the lock button locks the vault and hides every account', (await page.run(count(ROW))) === 0 && (await page.run(`document.body.textContent.includes('carol')`)) === false);
+  await unlockWith(page, 'wrong password');
+  await saysWrongPassword(page);
+  check('a wrong master password is refused', (await page.run(exists(id('unlock-input')))) && (await page.run(count(ROW))) === 0);
+  check('the password field is emptied after a failed try', (await page.run(`document.querySelector(${JSON.stringify(id('unlock-input'))}).value`) === ''));
+  await unlockWith(page, MASTER);
+  await page.until(exists(ROW));
+  check('the right master password unlocks the vault', (await page.run(count(ROW))) === 3);
+
+  // The shortcut locks from any view, not only while the filter box has the focus.
+  await page.click(id('add-open'));
+  await page.until(exists(id('secret')));
+  await page.press('l', 2);   // Ctrl+L
+  await page.until(exists(id('unlock-input')));
+  check('Ctrl+L locks from inside a form', (await page.run(exists(id('save')))) === false && (await page.run(count(ROW))) === 0);
+  await unlockWith(page, MASTER);
+  await page.until(exists(ROW));
+  check('the vault unlocks again afterwards', (await page.run(count(ROW))) === 3);
+
+  // ------------------------------------------------------------------ reset
+  await page.click(id('lock'));
+  await page.until(exists(id('unlock-input')));
+  await page.click(id('reset-start'));
+  await page.until(exists(id('reset-confirm')));
+  check('resetting needs a second, explicit click', (await page.run(exists(id('setup-continue')))) === false);
+  await page.click(id('reset-confirm'));
+  await page.until(exists(id('setup-continue')));
+  check('resetting returns to the first screen with nothing left', (await page.run(count(ROW))) === 0 && (await page.run(exists(id('setup-consent')))));
+
+  // ------------------------------------------------------------------ the lock policies
+  const always = await openFile(browser, 'popup.html');
+  await setUp(always, { lock: 'always' });
+  // The password was just typed twice to set it, so the vault opens right away; it asks again next time.
+  check('with the every-time policy the vault opens right after setup, without asking again',
+    (await always.run(exists(id('search')))) && (await always.run(count(ROW))) === 0 && (await always.run(exists(id('unlock-input')))) === false);
+  await addAccount(always, 'GitHub:alice', SEED10);
+  check('with the every-time policy the vault stays unlocked while the popup is open', (await always.run(count(ROW))) === 1);
+  await always.click(id('lock'));
+  await always.until(exists(id('unlock-input')));
+  await unlockWith(always, MASTER);
+  await always.until(exists(ROW));
+  check('with the every-time policy the master password is asked for again after locking', (await always.run(count(ROW))) === 1);
+  await always.close();
+
+  check('no exception was thrown in the popup', page.exceptions().length === 0, page.exceptions());
+
+  // ------------------------------------------------------------------ English
+  const english = await openFile(browser, 'popup.html', { locale: 'en' });
+  await english.until(exists(id('setup-continue')));
+  check('the English interface is complete', (await english.run(text(id('view')))).startsWith('Before you start') && (await english.run('document.documentElement.lang')) === 'en');
+  await setUp(english);
+  await addAccount(english, 'GitHub:alice', SEED10);
+  check('the English interface works end to end', (await english.run(count(ROW))) === 1 && (await english.run(text(id('status')))) === 'Added GitHub alice');
+  await english.click(id('edit'), 0);
+  await english.until(exists(id('reveal')));
+  check('English text is shown in the edit form', (await english.run(`document.querySelector(${JSON.stringify(id('view'))}).textContent.includes('Show secret')`)));
+  check('no exception was thrown in the English popup', english.exceptions().length === 0, english.exceptions());
+  await english.close();
+
+  // ------------------------------------------------------------------ the manage page without an extension
+  const manage = await openFile(browser, 'manage.html', { width: 680 });
+  await manage.until(exists(id('view') + ' h2'));
+  check('the manage page explains that setup happens in the popup', (await manage.run(text(id('view')))).includes('请点一下工具栏里的扩展图标'));
+  check('no exception was thrown in the manage page', manage.exceptions().length === 0, manage.exceptions());
+  await manage.close();
+  await page.close();
+});
+
+if (browser) {
+  await browser.kill();
+  fs.rmSync(profile, { recursive: true, force: true });
+}
+finish('pages');

@@ -1,0 +1,21 @@
+{
+  "name": "offline-authenticator",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Two-factor codes in the browser toolbar, encrypted with a master password, fully offline.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node tests/run.mjs",
+    "lint": "eslint extension tests tools",
+    "build": "node tools/build.mjs",
+    "check": "npm run lint && npm test"
+  },
+  "devDependencies": {
+    "eslint": "^10.16.0",
+    "eslint-plugin-no-unsanitized": "^4.1.5"
+  }
+}

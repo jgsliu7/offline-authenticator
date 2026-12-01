@@ -1,0 +1,164 @@
+# Web Store listing
+
+Everything the [Chrome Web Store Developer Dashboard](https://chrome.google.com/webstore/devconsole)
+asks for, in the order of its tabs. English first; the Chinese listing says the same in Chinese. The
+lengths in brackets are the dashboard's limits.
+
+## Before the first submission
+
+These need the publisher's own Google account, so they cannot be done from the repository:
+
+- Register as a developer and pay the one-time registration fee. The account needs 2-Step
+  Verification turned on.
+- Wait for the account to be verified; this can take a few days.
+- Make sure this repository is public: the listing links to it, and reviewers follow the links.
+
+## Package
+
+Upload the package that the release of the same version built
+(`offline-authenticator-v2.0.0.zip`, with a `.sha256` next to it), not a zip made by hand: the
+release is what the tests ran on. After uploading, the dashboard shows the permissions the package
+asks for. There must be exactly one, `storage`.
+
+## Store listing
+
+**Language.** English (default), then add Chinese (Simplified) with `extension/_locales/zh_CN` as
+the source of the translated texts.
+
+**Name.** Taken from the manifest: `Offline Authenticator`, in Chinese `离线验证器`.
+
+**Short description.** Taken from the manifest (132 characters at most):
+
+> Two-factor codes in your toolbar. Encrypted with a master password, offline, no account, no data collection.
+
+> 工具栏里的一点即取动态验证码。主密码加密保存，完全离线，不需要账号，不收集数据。
+
+**Category.** Productivity.
+
+**Detailed description.** Up to 16,000 characters:
+
+```text
+Offline Authenticator keeps your two-factor codes in the browser toolbar. Click a row, and the code is on your clipboard.
+
+ENCRYPTED ON YOUR COMPUTER
+Your seeds and account names are sealed with AES-256-GCM under a key derived from your master password (PBKDF2-HMAC-SHA256, 3.1 million iterations). The key that can decrypt them is never written to disk.
+
+CANNOT CONNECT TO THE NETWORK
+Not "we do not connect": the extension cannot. Its content security policy forbids every network request, and the browser enforces it. There is no account, no sync, no analytics, no telemetry and no advertising.
+
+ONE PERMISSION
+It asks for "storage" only, to keep the encrypted vault and your settings. It has no access to any website, no content scripts and no background worker.
+
+GETTING STARTED
+1. Read what the extension stores, then choose a master password.
+2. Choose when it should ask for that password: every time, after 15 minutes without use, or until the browser exits.
+3. Add an account: paste the seed that the service shows under its QR code, or the whole otpauth:// link.
+
+FEATURES
+- One click copies the code. Type to filter the list; the arrow keys and Enter work too.
+- Lock at once with the lock button or Ctrl+L (Cmd+L on a Mac).
+- Encrypted backup: one file with every account, sealed with your master password.
+- Import from a backup file or from otpauth:// links. The file format is documented, and a small Python tool in the repository reads backups without the extension.
+- Change the master password at any time.
+- English and Chinese interface. Light and dark appearance.
+- Works with the keyboard and with screen readers.
+
+WHAT IT DOES NOT PROTECT AGAINST
+Someone who can use your browser while the vault is unlocked can see your codes. Lock your screen when you step away, or choose a stricter lock policy. Keeping the second factor in the browser you log in from puts both factors in one place: use a separate device for accounts where that matters.
+
+OPEN SOURCE
+About 2,000 lines of plain JavaScript with no dependencies, under the Apache License 2.0. Read the code, the backup format and the security policy: https://github.com/jgsliu7/offline-authenticator
+```
+
+The Chinese listing:
+
+```text
+离线验证器把动态验证码放在浏览器工具栏里。点一下账号，验证码就复制好了。
+
+在本机加密保存
+密钥和账号名用 AES-256-GCM 加密，密钥由你的主密码派生（PBKDF2-HMAC-SHA256，310 万次迭代）。能解密的密钥从不写入磁盘。
+
+无法连接网络
+不是「不联网」，而是「连不了」：扩展的内容安全策略禁止一切网络请求，由浏览器强制执行。没有账号，没有同步，没有统计、遥测和广告。
+
+只有一个权限
+只申请 storage，用来保存加密后的保险库和设置。不访问任何网站，没有内容脚本，也没有后台进程。
+
+开始使用
+1. 先看扩展保存什么，再设置主密码。
+2. 选择什么时候问密码：每次、15 分钟没操作之后，或直到退出浏览器。
+3. 添加账号：粘贴服务二维码下面的密钥，或者整条 otpauth:// 链接。
+
+功能
+- 点一下即复制。输入可以筛选，方向键和回车也能用。
+- 点锁形按钮或按 Ctrl+L（Mac 上是 Cmd+L）立刻锁定。
+- 加密备份：一个文件包含全部账号，用主密码加密。
+- 从备份文件或 otpauth:// 链接导入。文件格式有文档，仓库里还有一个 Python 小工具，不装扩展也能读备份。
+- 随时修改主密码。
+- 中英文界面，跟随系统显示浅色或深色。
+- 支持键盘和读屏软件。
+
+它防不住什么
+保险库解锁时，能用你这个浏览器的人就看得到验证码。离开时请锁屏，或者选更严格的锁定策略。把第二重验证放在登录用的浏览器里，等于两重验证放在一处：在意的账号请用另一台设备。
+
+开源
+约两千行纯 JavaScript，零依赖，Apache License 2.0。代码、备份格式和安全说明都可以看：https://github.com/jgsliu7/offline-authenticator
+```
+
+**Icon.** Taken from the manifest (`extension/icons/icon-128.png`).
+
+**Screenshots.** At least one, at most five, 1280×800 or 640×400. They are in `docs/store/`, in
+this order:
+
+| # | English | Chinese | Shows |
+| --- | --- | --- | --- |
+| 1 | `store-1-codes.png` | `store-1-codes-zh.png` | the list of codes |
+| 2 | `store-2-protected.png` | `store-2-protected-zh.png` | locked, and the edit view with a seed shown |
+| 3 | `store-3-backup.png` | `store-3-backup-zh.png` | the manage page, and an import preview |
+| 4 | `store-4-setup.png` | `store-4-setup-zh.png` | the three first-run screens |
+| 5 | `store-5-dark.png` | `store-5-dark.png` | the dark appearance (English only) |
+
+They show the sample accounts of the tests and no real seed. To make them again:
+`node tests/screenshots.mjs`, the same with `--dark`, then `python3 tools/compose_screenshots.py`.
+
+Promotional tiles are optional and not made.
+
+**Homepage URL.** `https://github.com/jgsliu7/offline-authenticator`
+
+**Support URL.** `https://github.com/jgsliu7/offline-authenticator/issues`
+
+## Privacy practices
+
+**Single purpose.**
+
+> Shows the two-factor codes (time-based one-time passwords) that the user adds, so that a code can be copied in one click.
+
+**Permission justification.**
+
+> `storage`: keeps the encrypted list of accounts and the settings on the user's device. The extension has no server, so this is its only storage.
+
+**Remote code.** No, I am not using remote code.
+
+**Data usage.** The policy asks for this even when nothing leaves the device, so tick:
+
+- *Authentication information.* The seeds of the user's authenticator accounts.
+- *Personally identifiable information.* The names the user gives the accounts, which may contain
+  an email address or a user name.
+
+None of it is sold, transferred or used for anything but the extension's one purpose, and none of it
+leaves the device. The three certifications are ticked accordingly.
+
+**Privacy policy URL.** `https://github.com/jgsliu7/offline-authenticator/blob/main/PRIVACY.md`.
+It must stay in step with the boxes ticked above.
+
+## Distribution
+
+Visibility: public. Every region where two-factor codes are used, which is everywhere; no region
+needs to be excluded. No prerequisites: the extension is for signed-out users as well.
+
+## After the review
+
+- Put the store link into the "From the Chrome Web Store" section of `README.md` and
+  `README.zh-CN.md`, and remove the "Pending review" sentence.
+- Every later version: raise the version in `extension/manifest.json`, add a line to
+  `CHANGELOG.md`, tag the commit `v<version>`; the release job builds the package to upload.
