@@ -62,7 +62,7 @@ await guard('totp', async () => {
   check('after clearing, the new secret is used', (await T.totp(SEED10, now, {}, 'same-id')) === (await T.totp(SEED10, now)));
 
   check('"Issuer:account" is split at the first colon', JSON.stringify(T.splitName('ACME Co:alice:x')) === JSON.stringify({ issuer: 'ACME Co', account: 'alice:x' }));
-  check('a full-width colon splits as well', T.splitName('腾讯云：1000').issuer === '腾讯云');
+  check('a full-width colon splits as well', T.splitName('示例服务：1000').issuer === '示例服务');
   check('a name without a colon has no issuer', JSON.stringify(T.splitName('OnlyName')) === JSON.stringify({ issuer: '', account: 'OnlyName' }));
 });
 

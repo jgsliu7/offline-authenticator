@@ -730,8 +730,8 @@ class TestPayloadValidation(unittest.TestCase):
                         R.validate_payload(payload_bytes([entry]))
                     with self.assertRaises(R.UsageError):
                         R.normalize_account(dict(entry, id='a1'), 1, set(), R.UsageError, for_writer=True)
-        kept = R.validate_payload(payload_bytes([valid_account(name='\u817e\u8baf\u4e91 alice:bob')]))[0]['name']
-        self.assertEqual(kept, '\u817e\u8baf\u4e91 alice:bob')
+        kept = R.validate_payload(payload_bytes([valid_account(name='\u793a\u4f8b\u670d\u52a1 alice:bob')]))[0]['name']
+        self.assertEqual(kept, '\u793a\u4f8b\u670d\u52a1 alice:bob')
 
     def test_null_or_empty_optional_text_means_not_set(self):
         # Section 4: for issuer, account and added, null and "" are the same as an absent field.

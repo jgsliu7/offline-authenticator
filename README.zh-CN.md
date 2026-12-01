@@ -54,7 +54,7 @@ Chrome、Edge（`edge://extensions`）和其他 Chromium 内核的浏览器都�
 ### 不装扩展读取备份
 
 ```sh
-python3 tools/recover.py show backup.json                 # 列出账号
+python3 tools/recover.py show backup.json                 # 按名称列出账号
 python3 tools/recover.py show backup.json --codes         # 连同当前的验证码
 python3 tools/recover.py show backup.json --secrets       # 连同密钥
 python3 tools/recover.py create new.json --accounts accounts.json   # 从 JSON 生成备份

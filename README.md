@@ -82,7 +82,7 @@ expire either. A deletion can be undone for a few seconds.
 ### Reading a backup without the extension
 
 ```sh
-python3 tools/recover.py show backup.json                 # lists the accounts
+python3 tools/recover.py show backup.json                 # lists the accounts, by name
 python3 tools/recover.py show backup.json --codes         # with the current codes
 python3 tools/recover.py show backup.json --secrets       # with the seeds
 python3 tools/recover.py create new.json --accounts accounts.json   # make a backup from JSON

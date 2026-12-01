@@ -379,6 +379,7 @@
             }
             review.hidden = true;
             review.replaceChildren();
+            paste.value = '';   // what was pasted is in the vault now; the page should not keep a plaintext copy
             status.set(t('importedOne', replace.checked ? incoming.length : merged.length - before.length), 'ok');
           },
         }, t('importConfirm')));

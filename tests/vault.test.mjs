@@ -289,8 +289,8 @@ await guard('vault', async () => {
     input[field] = bad;
     check(`${field} holding ${JSON.stringify(bad)} is refused as corrupt`, outcome(() => V.normalizeAccount(input)) === 'CORRUPT');
   }
-  check('a name with spaces, a colon and non-Latin letters is fine', (() => { try { V.normalizeAccount(account({ name: '腾讯云 alice:bob' })); return true; } catch (e) { return false; } })());
-  check('hasControlCharacters sees the direction mark, and not ordinary text', V.hasControlCharacters('a\u202eb') && !V.hasControlCharacters('alice:bob 腾讯云'));
+  check('a name with spaces, a colon and non-Latin letters is fine', (() => { try { V.normalizeAccount(account({ name: '示例服务 alice:bob' })); return true; } catch (e) { return false; } })());
+  check('hasControlCharacters sees the direction mark, and not ordinary text', V.hasControlCharacters('a\u202eb') && !V.hasControlCharacters('alice:bob 示例服务'));
 
   // ---- identifiers
   check('a new id has the allowed shape', /^[0-9a-f]{16}$/.test(V.newId()));
