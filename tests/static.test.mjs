@@ -138,7 +138,7 @@ await guard('static', async () => {
     && format.includes(VECTOR.plaintext) && format.includes(VECTOR.otherKeyHex));
   check('the license is Apache 2.0', /^(\n|\r\n)?\s*Apache License\s+Version 2\.0/.test(read('LICENSE')) && read('LICENSE').length > 10000);
   for (const file of ['README.md', 'README.zh-CN.md', 'SECURITY.md', 'PRIVACY.md', 'PRIVACY.zh-CN.md', 'CONTRIBUTING.md', 'CHANGELOG.md',
-    'THIRD_PARTY_NOTICES.md', 'docs/STORE_LISTING.md']) {
+    'THIRD_PARTY_NOTICES.md', 'CODE_OF_CONDUCT.md', 'SUPPORT.md', 'docs/STORE_LISTING.md', 'docs/RELEASING.md']) {
     check(`${file} exists and is not a stub`, fs.existsSync(path.join(ROOT, file)) && read(file).trim().length > 300);
   }
   const tests = fs.readdirSync(path.join(ROOT, 'tests')).filter((name) => name.endsWith('.mjs'));

@@ -8,6 +8,11 @@ most of the work.
 Do not open an issue or a pull request for a vulnerability. Report it privately as described in
 [SECURITY.md](SECURITY.md).
 
+## Questions and conduct
+
+Questions are welcome as issues; see [SUPPORT.md](SUPPORT.md). Never put a seed, a master password
+or a backup file in an issue. Everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md).
+
 ## Getting started
 
 ```sh
@@ -17,7 +22,8 @@ npm ci
 npm test
 ```
 
-You need Node 20 or newer, Python 3.9 or newer, and Google Chrome. `node tests/run.mjs <suite>` runs
+You need Node 22 or newer (the browser tests use its built-in `WebSocket`), Python 3.9 or newer,
+and Google Chrome. `node tests/run.mjs <suite>` runs
 one suite; the list is in the [README](README.md#development). Only `tools/compose_screenshots.py`
 needs Pillow.
 
@@ -60,6 +66,11 @@ other things, that no plaintext secret ever reaches the disk; if you touch stora
 is the suite that matters.
 
 `npm run lint` must pass as well.
+
+## Releasing
+
+Only the maintainer tags releases; the steps are in [docs/RELEASING.md](docs/RELEASING.md). A pull
+request that changes behaviour says so, so that the changelog can be written from it.
 
 ## Pull requests
 

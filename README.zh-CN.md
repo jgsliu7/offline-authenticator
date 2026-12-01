@@ -1,3 +1,6 @@
+[![CI](https://github.com/jgsliu7/offline-authenticator/actions/workflows/ci.yml/badge.svg)](https://github.com/jgsliu7/offline-authenticator/actions/workflows/ci.yml)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
+
 # 离线验证器（Offline Authenticator）
 
 工具栏里的动态验证码，用主密码加密保存。完全离线：不需要账号，不同步，不能联网，只有一个权限。
@@ -70,7 +73,7 @@ python3 tools/recover.py create new.json --accounts accounts.json   # 从 JSON �
 
 ## 开发
 
-需要 Node 20 或更新、Python 3.9 或更新，以及 Google Chrome。
+需要 Node 22 或更新（浏览器测试用到它内置的 `WebSocket`）、Python 3.9 或更新，以及 Google Chrome。
 
 ```sh
 npm ci

@@ -1,3 +1,6 @@
+[![CI](https://github.com/jgsliu7/offline-authenticator/actions/workflows/ci.yml/badge.svg)](https://github.com/jgsliu7/offline-authenticator/actions/workflows/ci.yml)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
+
 # Offline Authenticator
 
 Two-factor codes in your browser toolbar, encrypted with a master password. Fully offline: no
@@ -104,7 +107,8 @@ does with your data, which is: keep it on your device.
 
 ## Development
 
-You need Node 20 or newer, Python 3.9 or newer, and Google Chrome.
+You need Node 22 or newer (the browser tests use its built-in `WebSocket`), Python 3.9 or newer,
+and Google Chrome.
 
 ```sh
 npm ci

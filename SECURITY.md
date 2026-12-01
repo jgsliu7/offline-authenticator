@@ -10,8 +10,8 @@ not.
 ## Reporting a vulnerability
 
 Please do not open a public issue. Use GitHub's private reporting: the **Report a vulnerability**
-button under **Security** in this repository. You can also email the maintainer; find the address
-on their profile.
+button under **Security and policy** in this repository. The maintainer's profile lists no e-mail
+address, so this is the one private channel, and it is read.
 
 The maintainer aims to answer within **72 hours**, and to fix within **30 days** anything that is
 being exploited or that exposes seeds. If a fix takes longer, you will be told why and when to

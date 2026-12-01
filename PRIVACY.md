@@ -54,5 +54,5 @@ API and calls none.
 ## Changes
 
 If this policy changes, the new version is published in this repository with a new version of the
-extension, the extension's listing states what changed, and the extension itself tells you in the
-popup the next time you open it, before the change takes effect.
+extension; the changelog and the store listing say what changed, and the change only reaches your
+browser when the store delivers that version.

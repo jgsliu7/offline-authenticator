@@ -62,7 +62,7 @@ FEATURES
 - Deleting everything takes a typed word, not two clicks.
 - Change the master password at any time.
 - English and Chinese interface. Light and dark appearance.
-- Works with the keyboard and with screen readers.
+- Built to work with the keyboard and with screen readers.
 
 WHAT IT DOES NOT PROTECT AGAINST
 Someone who can use your browser while the vault is unlocked can see your codes. Lock your screen when you step away, or choose a stricter lock policy. Keeping the second factor in the browser you log in from puts both factors in one place: use a separate device for accounts where that matters.
@@ -97,7 +97,7 @@ The Chinese listing:
 - 从备份文件或 otpauth:// 链接导入。文件格式有文档，仓库里还有一个 Python 小工具，不装扩展也能读备份。
 - 随时修改主密码。
 - 中英文界面，跟随系统显示浅色或深色。
-- 支持键盘和读屏软件。
+- 按键盘和读屏软件的使用习惯设计。
 
 它防不住什么
 保险库解锁时，能用你这个浏览器的人就看得到验证码。离开时请锁屏，或者选更严格的锁定策略。把第二重验证放在登录用的浏览器里，等于两重验证放在一处：在意的账号请用另一台设备。
@@ -174,6 +174,5 @@ needs to be excluded. No prerequisites: the extension is for signed-out users as
 ## After the review
 
 - Put the store link into the "From the Chrome Web Store" section of `README.md` and
-  `README.zh-CN.md`, and remove the "Pending review" sentence.
-- Every later version: raise the version in `extension/manifest.json`, add a line to
-  `CHANGELOG.md`, tag the commit `v<version>`; the release job builds the package to upload.
+  `README.zh-CN.md`, and remove the "Not published there yet" sentence.
+- Every later version follows [RELEASING.md](RELEASING.md).
