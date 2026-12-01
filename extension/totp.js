@@ -6,8 +6,12 @@
 
   // Decodes Base32 without padding. Throws Error('BASE32') on any character outside the alphabet.
   // Leftover bits of the last incomplete group (fewer than five) are dropped.
+  // Only the letters a to z are folded to upper case. String.toUpperCase() would also turn
+  // "ı" into I and "ſ" into S, which the recovery tool does not: the two must agree on a secret.
+  const upper = (text) => text.replace(/[a-z]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 32));
+
   function decodeBase32(text) {
-    const clean = String(text).replace(/[\s=-]/g, '').toUpperCase();
+    const clean = upper(String(text).replace(/[\s=-]/g, ''));
     let bits = 0;
     let value = 0;
     const out = [];
@@ -48,7 +52,7 @@
   // The length limits apply to the result: a 33-character text whose last character is empty
   // normalises to 32 characters.
   function normalizeSecret(text) {
-    const clean = String(text == null ? '' : text).replace(/[\s=-]/g, '').toUpperCase();
+    const clean = upper(String(text == null ? '' : text).replace(/[\s=-]/g, ''));
     if (clean.length < 16 || clean.length > 129 || !/^[A-Z2-7]+$/.test(clean)) return null;
     const canonical = encodeBase32(decodeBase32(clean));
     return canonical.length >= 16 && canonical.length <= 128 ? canonical : null;

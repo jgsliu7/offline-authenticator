@@ -52,6 +52,13 @@ The AES key is 32 bytes derived from the master password:
 
 `salt` is the decoded value of `kdf.salt` and `iterations` is `kdf.iterations`.
 
+NFC is defined by the Unicode version the software was built with, and the versions do not all
+agree on characters added in recent years. For every character assigned up to Unicode 15.1 the
+result is the same everywhere. The extension therefore refuses a master password that holds a
+character from the block that is still being filled in with combining marks (U+1AB0 to U+1AFF),
+and the recovery tool does the same when it creates a file: such a password could open the vault
+in one piece of software and not in another.
+
 ## 3. Encryption
 
 - Cipher: AES-256-GCM (NIST SP 800-38D), 128-bit tag, no padding, IV length 96 bits.
@@ -119,7 +126,8 @@ as an absent field. For `id`, `name` and `secret`, `null` is invalid.
 
 When `issuer` and `account` are not set, the reader splits `name` at the first colon (ASCII `:` or
 full-width `：`): the part before it is the issuer, the part after it is the account. A `name`
-without a colon is shown with an empty issuer and the whole `name` as the account.
+without a colon, or with one at its very start, is shown with an empty issuer and the whole
+`name` as the account.
 
 A writer trims a name before storing it. A reader rejects a stored name with surrounding whitespace
 as a corrupted file. A recovery tool may trim it instead, but must say so. Whitespace here is what
@@ -127,10 +135,11 @@ JavaScript's `String.prototype.trim()` removes (the set of its `\s`, which inclu
 implementations in this repository trim exactly that set.
 
 None of the text fields (`name`, `issuer`, `account`, `added`) may contain a control character
-(U+0000 to U+001F, U+007F to U+009F) or a mark that changes the writing direction (U+202A to U+202E,
-U+2066 to U+2069). A writer refuses such text. A reader rejects a file that holds it as corrupted:
-there is no reason for a name to contain these, and an imported file could use one to pass an
-issuer off as another.
+(U+0000 to U+001F, U+007F to U+009F, U+061C), a zero-width character (U+200B to U+200F, U+2060 to
+U+2065) or a mark that changes the writing direction (U+202A to U+202E, U+2066 to U+2069). A writer refuses such text. The extension rejects a file that holds it as corrupted: there is no
+reason for a name to contain these, and an imported file could use one to pass an issuer off as
+another. A recovery tool may read the file instead, but must say so, and show the characters
+escaped.
 
 ### The secret
 
@@ -144,8 +153,8 @@ issuer off as another.
   common and perfectly valid.
 - A writer produces canonical secrets: decode whatever the user pasted, which drops a last character
   that carries no data as well as leftover bits shorter than five, then encode again. Before decoding
-  it removes whitespace (the set defined in section 4), `=` and `-`, and lower-case letters are
-  accepted. The limits of 16 to 128 characters apply to the result, so a 129-character input whose
+  it removes whitespace (the set defined in section 4), `=` and `-`, and the letters `a` to `z` are
+  accepted as their upper-case forms. Nothing else is folded to upper case. The limits of 16 to 128 characters apply to the result, so a 129-character input whose
   last character carries no data is a 128-character secret.
 - A reader rejects a non-canonical secret as a corrupted file. A recovery tool may show it but must
   warn.
@@ -163,6 +172,8 @@ the reader:
 5. `kdf.iterations` is a whole number (see section 1) from 1,000,000 to 10,000,000.
 6. `cipher.name` is `AES-GCM` and `cipher.iv` is canonical base64 decoding to exactly 12 bytes.
 7. `data` is canonical base64 decoding to between 17 and 1,048,576 bytes.
+
+Both implementations in this repository also refuse to read more than 4 MiB of a file at all.
 
 Then derive the key and decrypt. A failed authentication check is reported as "wrong password or
 corrupted file"; the reader does not try to tell those apart and does not reveal anything about the

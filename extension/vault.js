@@ -104,10 +104,11 @@
     return new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', salt, iterations, hash: 'SHA-256' }, material, 256));
   }
 
-  // Line breaks, other control characters and the marks that change the writing direction have no
-  // place in a name: an imported file could use them to pass one issuer off as another.
+  // Line breaks, other control characters, zero-width characters and the marks that change the
+  // writing direction have no place in a name: an imported file could use them to pass one
+  // issuer off as another ("Pay\u200bPal" is not PayPal).
   // eslint-disable-next-line no-control-regex -- matching control characters is the point
-  const CONTROL = /[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/;
+  const CONTROL = /[\u0000-\u001f\u007f-\u009f\u061c\u200b-\u200f\u202a-\u202e\u2060-\u2069]/;
 
   function hasControlCharacters(text) {
     return CONTROL.test(String(text));
@@ -253,8 +254,8 @@
     const issuer = givenIssuer || MFA_TOTP.splitName(label).issuer;
     if (!label && !issuer) return { error: 'importBadLink' };
     // The name rules apply here too, so that a bad link gets the same message as a bad typed name.
-    if (length(label) > 80 || length(givenIssuer) > 64) return { error: 'nameInvalid' };
-    if (CONTROL.test(label) || CONTROL.test(givenIssuer)) return { error: 'nameHasControlChars' };
+    if (length(label) > 80 || length(issuer) > 64) return { error: 'nameInvalid' };
+    if (CONTROL.test(label) || CONTROL.test(issuer)) return { error: 'nameHasControlChars' };
     const data = { name: label || issuer, secret };
     if (issuer) data.issuer = issuer;
     if (label && MFA_TOTP.splitName(label).account !== label) data.account = MFA_TOTP.splitName(label).account;
@@ -289,7 +290,7 @@
   }
 
   globalThis.MFA_VAULT = {
-    FORMAT, VERSION, VaultError, MIN_ITERATIONS, MAX_ITERATIONS, RECOMMENDED_ITERATIONS,
+    FORMAT, VERSION, VaultError, MIN_ITERATIONS, MAX_ITERATIONS, RECOMMENDED_ITERATIONS, MAX_ACCOUNTS,
     toBase64, fromBase64, randomBytes, newId, inspectEnvelope, deriveKey, seal, open,
     parseText, serialize, validatePayload, normalizeAccount, hasControlCharacters, parseOtpauth, parseLegacyAccounts,
   };

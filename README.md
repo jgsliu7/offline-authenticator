@@ -23,7 +23,7 @@ does one thing and can be read in an afternoon:
   not promised.
 - **One permission.** `storage`, to keep the encrypted vault. No host permissions, no content
   scripts, no background worker. Installing it shows no permission warning.
-- **No dependencies.** About 2,000 lines of plain JavaScript built on the browser's own WebCrypto.
+- **No dependencies.** About 2,200 lines of plain JavaScript built on the browser's own WebCrypto.
   No build step, no bundler, no third-party code in the extension.
 - **You are not locked in.** The backup format is [documented](docs/FORMAT.md) down to the byte, and
   a [standalone Python tool](tools/recover.py) reads backups without the extension.
@@ -62,10 +62,13 @@ nothing can recover your accounts without a backup, so export one.
 
 **Add an account.** Click **Add account** and paste the secret (also called the seed), the string
 of letters and digits that the service shows under its QR code. You can also paste a whole `otpauth://` link, which fills in
-the name, the number of digits and the period for you.
+the name, the number of digits and the period for you. Names may hold any letter of any language,
+but no line breaks or invisible characters: an imported file could use those to pass one issuer off
+as another. The list holds at most 1,000 accounts.
 
 **Copy a code.** Click the row. Type in the filter box to narrow the list; `↑` and `↓` move through
-it, `Enter` copies, `Esc` clears the filter. `Ctrl+L` (or `Cmd+L`) locks at once, from any screen.
+it, `Enter` copies, `Esc` clears the filter. `Ctrl+L` (or `Cmd+L`) locks at once, in the popup and
+in the manage page alike.
 
 **Edit an account.** Click the pencil on its row to rename it, to see its secret and its
 `otpauth://` link, or to delete it. Seeing a secret asks for the master password again: a code

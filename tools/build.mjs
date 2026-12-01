@@ -19,7 +19,7 @@ const outFile = path.join(outDir, `offline-authenticator-v${manifest.version}.zi
 // Everything the extension loads, and nothing else.
 const files = [
   'manifest.json', manifest.action.default_popup, 'manage.html', 'popup.js', 'manage.js', 'styles.css',
-  'totp.js', 'vault.js', 'store.js', 'ui.js', 'common-passwords.js',
+  'totp.js', 'vault.js', 'store.js', 'ui.js', 'page.js', 'common-passwords.js',
   ...Object.values(manifest.icons),
   ...fs.readdirSync(path.join(SOURCE, '_locales')).sort().map((locale) => `_locales/${locale}/messages.json`),
 ];

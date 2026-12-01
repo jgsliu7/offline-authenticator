@@ -172,7 +172,9 @@ export class Page {
     const [name, vk] = KEYS[key] || [letter ? key.toLowerCase() : key, key.toUpperCase().charCodeAt(0)];
     const code = letter ? 'Key' + key : (name === ' ' ? 'Space' : name);
     const event = { key: name, code, windowsVirtualKeyCode: vk, modifiers };
-    await this.send('Input.dispatchKeyEvent', { type: 'keyDown', ...event });
+    // Enter carries its character, as it does from a keyboard: that is what makes a form submit.
+    const text = name === 'Enter' ? { text: '\r', unmodifiedText: '\r' } : {};
+    await this.send('Input.dispatchKeyEvent', { type: 'keyDown', ...event, ...text });
     await this.send('Input.dispatchKeyEvent', { type: 'keyUp', ...event });
     await sleep(120);
   }

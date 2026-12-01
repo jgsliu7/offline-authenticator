@@ -3,31 +3,22 @@
   'use strict';
 
   const UI = MFA_UI;
-  const { t, h, announce, errorBox, showError, failureMessage, field } = UI;
+  const { t, h, announce, errorBox, showError, failureMessage, field, passwordInput } = UI;
   const view = document.getElementById('view');
-  document.documentElement.lang = UI.language();
 
-  const RING = 2 * Math.PI * 8;
-  const PERIOD = 30;                 // the countdown ring in the header
-
-  const state = { prefs: null, vault: null, key: null, keyStamp: null, accounts: [], generation: 0 };
   let rows = [];                     // the rows on screen, in display order
   let selected = 0;                  // which of the visible rows is selected
   let searchEl = null;
   let emptyEl = null;
-  let clockEl = null;
-  let clockRing = null;
-  let clockLabel = null;
   let footerText = null;
   let footerActions = null;
   let statusTimer = 0;
   let tickTimer = 0;
   let afterRender = null;            // a status message to show once the list has been rebuilt
+  let boot = null;                   // set once the page exists, below
   let draft = {};                    // answers collected during first-time setup
 
   // ------------------------------------------------------------ small helpers
-
-  const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
   function show(node) {
     clearInterval(tickTimer);
@@ -38,18 +29,10 @@
     return h('button', { type: 'button', class: 'link back', 'data-testid': 'back', onclick: onBack }, '← ' + t('back'));
   }
 
-  // Locks at once: the key leaves the memory area and this page, and the page asks for the password.
-  async function lockNow() {
-    if (!state.key) return;
-    state.key = null;
-    await MFA_STORE.lock();
-    await boot();
-  }
-
   function lockButton() {
     return h('button', {
       type: 'button', class: 'icon', 'data-testid': 'lock', title: t('lockNow'), 'aria-label': t('lockNow'),
-      onclick: () => lockNow(),
+      onclick: () => page.lockNow(),
     }, UI.icon('lock'));
   }
 
@@ -62,90 +45,21 @@
 
   // ------------------------------------------------------------ starting up
 
-  async function boot() {
-    const generation = ++state.generation;
+  // The page's lock state, and how it follows the rest of the extension, live in page.js. This
+  // file only says what to show in each of the three states.
+  const page = MFA_PAGE.create({
+    setup: () => { rows = []; return showSetup(0); },
+    locked: () => { rows = []; return showLocked(); },
+    unlocked: (pending) => showList(pending),
+  });
+  const state = page.state;
+  // The popup's own rebuilds carry a message to show once the list is up; the ones that page.js
+  // starts, after a change made elsewhere, carry none.
+  boot = () => {
     const pending = afterRender;
     afterRender = null;
-    MFA_TOTP.clearKeys();
-    state.accounts = [];
-    rows = [];
-    state.prefs = await MFA_STORE.getPrefs();
-    const vault = await MFA_STORE.getVault();
-    if (generation !== state.generation) return;
-    if (!vault) {
-      state.vault = null;
-      state.key = null;
-      return showSetup(0);
-    }
-    state.vault = vault;
-    // Under the every-time policy the key is kept in this page only, for as long as it is open.
-    // Under the other policies the session area is the one place the key lives, so a lock made
-    // anywhere, the manage page included, or the idle time running out, is honoured here too.
-    const own = state.prefs.lockPolicy === 'always' && state.key && state.keyStamp === MFA_STORE.stampOf(vault);
-    let key = own ? state.key : null;
-    if (!key) key = await MFA_STORE.unlockedKey(vault, state.prefs);
-    if (generation !== state.generation) return;
-    if (!key) {
-      state.key = null;
-      return showLocked();
-    }
-    try {
-      state.accounts = (await MFA_VAULT.open(key, vault)).payload.accounts;
-    } catch (e) {
-      state.key = null;
-      return showLocked();
-    }
-    if (generation !== state.generation) return;
-    state.key = key;
-    state.keyStamp = MFA_STORE.stampOf(vault);
-    showList(pending);
-  }
-
-  // Rebuilds when another page changed something: the manage page imported accounts, or the vault
-  // was locked. The page's own writes are recognised and skipped, because it already follows them
-  // up itself.
-  MFA_STORE.onChanged(async (changes, area) => {
-    if (area === 'local' && changes[MFA_STORE.KEYS.prefs]) {
-      // The lock policy may have been chosen in the other page. Nothing to rebuild for, but the
-      // timers and the next boot must follow the policy that is in force now.
-      state.prefs = await MFA_STORE.getPrefs();
-    }
-    if (area === 'local' && changes[MFA_STORE.KEYS.vault]) {
-      if (MFA_STORE.wasWrittenHere(changes[MFA_STORE.KEYS.vault].newValue)) return;
-      boot();
-    } else if (area === 'session' && changes[MFA_STORE.KEYS.locked]) {
-      // Locked in another page. Under "always" this page held the only other copy of the key.
-      if (MFA_STORE.wasLockedHere(changes)) return;
-      state.key = null;
-      boot();
-    } else if (area === 'session' && changes[MFA_STORE.KEYS.key] && changes[MFA_STORE.KEYS.key].newValue
-      && MFA_STORE.wasUnlockedHere(changes)) {
-      return;   // this page's own unlock
-    } else if (area === 'session' && (changes[MFA_STORE.KEYS.key] || changes[MFA_STORE.KEYS.stamp])) {
-      boot();
-    }
-  });
-
-  // A popup can stay open for a long time. Notice when the lock policy has locked the vault, and
-  // then lock properly, so that no key is left in the session area.
-  setInterval(async () => {
-    if (state.prefs.lockPolicy !== 'always' && state.key && !(await MFA_STORE.peekUnlockedKey(state.vault, state.prefs))) await lockNow();
-  }, 30000);
-
-  // Ctrl+L (Cmd+L on a Mac) locks from any view, not only from the filter box. Anything the user
-  // types or clicks counts as activity for the idle lock policy.
-  const active = () => { if (state.key) MFA_STORE.touch(); };
-  document.addEventListener('keydown', (e) => {
-    // Matched by physical key, as browsers match their own shortcuts, so that it works on every
-    // keyboard layout.
-    if ((e.metaKey || e.ctrlKey) && (e.code === 'KeyL' || e.key.toLowerCase() === 'l')) {
-      e.preventDefault();
-      lockNow();
-      return;
-    }
-    active();
-  });
-  document.addEventListener('pointerdown', active);
+    return page.boot(pending);
+  };
 
   // ------------------------------------------------------------ first-time setup
 
@@ -174,8 +88,8 @@
   }
 
   function passwordCard() {
-    const first = h('input', { type: 'password', autocomplete: 'off', spellcheck: 'false', 'data-testid': 'pw1' });
-    const second = h('input', { type: 'password', autocomplete: 'off', spellcheck: 'false', 'data-testid': 'pw2' });
+    const first = passwordInput('pw1');
+    const second = passwordInput('pw2');
     const error = errorBox();
     const submit = () => {
       error.textContent = '';
@@ -218,7 +132,7 @@
   // would write the default policy over the one that was chosen.
   let finishing = false;
   async function finishSetup() {
-    if (finishing) return;
+    if (finishing || draft.password === undefined) return;   // no answers left: a late repeat submit
     finishing = true;
     const chosen = draft.lockPolicy || MFA_STORE.LOCK_POLICIES[0];
     const password = draft.password;
@@ -233,63 +147,25 @@
       afterRender = { text: t('setupDone'), kind: 'ok' };
     } catch (e) {
       announce(failureMessage(e));
-      return showSetup(2);
-    } finally {
       finishing = false;
+      return showSetup(2);
     }
     await boot();
+    finishing = false;   // only now is the form gone
   }
 
   // ------------------------------------------------------------ locked
 
   function showLocked() {
-    state.key = null;
-    state.accounts = [];
-    const input = h('input', { type: 'password', autocomplete: 'off', spellcheck: 'false', 'data-testid': 'unlock-input' });
-    const error = errorBox();
-    const button = h('button', { type: 'submit', class: 'primary', 'data-testid': 'unlock' }, t('unlock'));
-    let failures = 0;
-    let waiting = false;
-
-    const submit = async () => {
-      if (waiting || !input.value) return;
-      const password = input.value;
-      input.value = '';
-      button.disabled = true;
-      try {
-        const { key, payload } = await MFA_STORE.unlock(password, state.vault);
-        const opened = await MFA_STORE.afterUnlock(password, key, state.vault, payload);
-        failures = 0;
-        state.vault = opened.vault;
-        state.key = opened.key;
-        state.keyStamp = MFA_STORE.stampOf(opened.vault);
-        await boot();
-      } catch (e) {
-        const wrongPassword = e instanceof MFA_VAULT.VaultError && e.code === 'BAD_PASSWORD';
-        showError(error, t(wrongPassword ? 'wrongPassword' : failureMessage(e)), input);
-        if (wrongPassword) {
-          // Slows down someone typing guesses at the keyboard. Real protection is the cost of the
-          // key derivation and the strength of the password.
-          failures += 1;
-          waiting = true;
-          await delay(Math.min(500 * 2 ** (failures - 1), 5000));
-          waiting = false;
-        }
-      }
-      button.disabled = false;
-    };
-
-    show(h('form', { class: 'card', onsubmit: (e) => { e.preventDefault(); submit(); } },
+    show(h('div', { class: 'card' },
       h('h1', { text: t('unlockTitle') }),
-      field(t('masterPasswordLabel'), input),
-      error,
-      button,
+      UI.unlockForm({ vault: () => state.vault, onUnlocked: page.admit }),
       // "Forgot the master password?" leads to resetting, which takes a typed word (see UI.resetControl).
       UI.resetControl('link more', t('resetStart'), async () => {
         await MFA_STORE.resetVault();
         await boot();
       })));
-    input.focus();
+    view.querySelector('[data-testid="unlock-input"]').focus();
   }
 
   // ------------------------------------------------------------ the list
@@ -300,11 +176,6 @@
       'aria-label': t('searchLabel'), 'data-testid': 'search',
     });
     emptyEl = h('div', { class: 'empty', 'data-testid': 'empty' });
-    clockLabel = h('span', { 'data-testid': 'clock', text: PERIOD });
-    clockRing = h('circle', { class: 'clock-fg', cx: '10', cy: '10', r: '8' });
-    clockEl = h('div', { class: 'clock', title: t('clockTitle') }, clockLabel,
-      h('svg', { viewBox: '0 0 20 20', width: '20', height: '20', 'aria-hidden': 'true' },
-        h('circle', { class: 'clock-bg', cx: '10', cy: '10', r: '8' }), clockRing));
     const list = h('div', { class: 'list', 'data-testid': 'list' });
     footerText = h('span', { class: 'status', 'data-testid': 'status', text: t('hintClick') });
     footerActions = h('span', { class: 'actions' });
@@ -338,7 +209,6 @@
     if (pending) say(pending.text, pending.kind, pending.action);
 
     clearInterval(tickTimer);
-    lastElapsed = -1;   // the clock starts with this list, not with the one before
     tickTimer = setInterval(tick, 250);
   }
 
@@ -399,6 +269,7 @@
   // Enter or Space on a row copies, as a click does. The arrow keys move through the visible rows,
   // with the focus, as they do from the filter box.
   function onRowKey(e, row) {
+    if (e.target !== row.el) return;   // the edit button inside the row handles its own keys
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
       return copyRow(row);
@@ -461,20 +332,13 @@
     for (const row of rows) await updateRow(row, moment);
   }
 
-  // Once a second: the countdown, and new codes when the period rolls over.
+  // Four times a second: new codes for the accounts whose period has rolled over.
   let busy = false;
-  let lastElapsed = -1;
   async function tick() {
     if (busy) return;
     busy = true;
     try {
       const now = Date.now();
-      const elapsed = Math.floor(now / 1000) % PERIOD;
-      if (elapsed === lastElapsed) return;
-      lastElapsed = elapsed;
-      clockLabel.textContent = String(PERIOD - elapsed);
-      clockRing.style.strokeDashoffset = String(RING * (elapsed / PERIOD));
-      clockEl.classList.toggle('low', PERIOD - elapsed <= 5);
       for (const row of rows) {
         if (row.counter !== MFA_TOTP.counter(now, UI.accountOptions(row.account).period)) await updateRow(row, now);
       }
@@ -555,7 +419,7 @@
     try {
       await persist();
     } catch (e) {
-      afterRender = { text: t('saveFailed'), kind: 'err' };
+      afterRender = { text: t(e && e.message === MFA_STORE.CHANGED_MESSAGE ? 'vaultChangedElsewhere' : 'saveFailed'), kind: 'err' };
     }
     await boot();
   }
@@ -579,10 +443,12 @@
     if (!raw) return showError(error, t('secretMissing'), secretInput);
     const clean = raw.replace(/[\s=-]/g, '');
     if (!/^[A-Za-z2-7]+$/.test(clean)) return showError(error, t('secretInvalid'), secretInput);
-    if (clean.length < 16 || clean.length > 128) return showError(error, t('secretLength'), secretInput);
+    if (clean.length < 16 || clean.length > 129) return showError(error, t('secretLength'), secretInput);
     if (!typed) return showError(error, t('nameRequired'), nameInput);
     if (!nameOrError(typed, error, nameInput)) return null;
-    return { name: typed, secret: MFA_TOTP.normalizeSecret(raw) };
+    const secret = MFA_TOTP.normalizeSecret(raw);   // the last word on the length: 16 to 128 once normalised
+    if (!secret) return showError(error, t('secretLength'), secretInput);
+    return { name: typed, secret };
   }
 
   // The name of a new or renamed account: not too long, and free of line breaks and control characters.
@@ -645,7 +511,7 @@
     };
 
     // Showing a secret needs the master password again: codes expire in seconds, a secret does not.
-    const revealPassword = h('input', { type: 'password', autocomplete: 'off', spellcheck: 'false', 'aria-label': t('masterPasswordLabel'), 'data-testid': 'reveal-password' });
+    const revealPassword = passwordInput('reveal-password');   // named by its label
     const revealError = errorBox();
     const shown = h('div', { class: 'secret', 'data-testid': 'secret-box', hidden: true });
     const revealForm = h('form', {

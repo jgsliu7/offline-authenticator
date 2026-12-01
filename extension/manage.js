@@ -7,11 +7,8 @@
   const UI = MFA_UI;
   const { t, h, announce, errorBox, showError, failureMessage, field, passwordInput } = UI;
   const view = document.getElementById('view');
-  document.documentElement.lang = UI.language();
 
   const MAX_IMPORT_BYTES = 4 * 1024 * 1024;
-  const state = { prefs: null, vault: null, key: null, keyStamp: null, accounts: [] };
-  let generation = 0;
 
   // ------------------------------------------------------------ small helpers
 
@@ -27,7 +24,6 @@
       set: (text, kind) => {
         el.textContent = text;
         el.className = 'status-line ' + (kind || '');
-        announce(text);
       },
     };
   }
@@ -60,80 +56,23 @@
 
   // ------------------------------------------------------------ starting up
 
-  async function boot() {
-    const current = ++generation;
-    state.accounts = [];
-    state.prefs = await MFA_STORE.getPrefs();
-    const vault = await MFA_STORE.getVault();
-    if (current !== generation) return;
-    if (!vault) {
-      state.vault = null;
-      state.key = null;
-      return render(header(), section(t('manageNotSetUpTitle'), t('manageNotSetUp')));
-    }
-    state.vault = vault;
-    // Under the every-time policy the key is kept in this page only, for as long as the tab is open.
-    // Under the other policies the session area is the one place the key lives, so a lock made
-    // anywhere, the popup included, or the idle time running out, is honoured here too.
-    const own = state.prefs.lockPolicy === 'always' && state.key && state.keyStamp === MFA_STORE.stampOf(vault);
-    let key = own ? state.key : null;
-    if (!key) key = await MFA_STORE.unlockedKey(vault, state.prefs);
-    if (current !== generation) return;
-    if (!key) {
-      state.key = null;
-      return render(header(), lockedCard());
-    }
-    try {
-      state.accounts = (await MFA_VAULT.open(key, vault)).payload.accounts;
-    } catch (e) {
-      state.key = null;
-      return render(header(), lockedCard());
-    }
-    if (current !== generation) return;
-    state.key = key;
-    state.keyStamp = MFA_STORE.stampOf(vault);
-    render(header(), exportSection(), importSection(), passwordSection(), lockSection(), resetSection(), aboutSection());
-  }
-
-  MFA_STORE.onChanged(async (changes, area) => {
-    if (area === 'local' && changes[MFA_STORE.KEYS.prefs]) {
-      // The lock policy may have been chosen in the other page. Nothing to rebuild for, but the
-      // timers and the next boot must follow the policy that is in force now.
-      state.prefs = await MFA_STORE.getPrefs();
-    }
-    if (area === 'local' && changes[MFA_STORE.KEYS.vault]) {
-      if (MFA_STORE.wasWrittenHere(changes[MFA_STORE.KEYS.vault].newValue)) return;
-      boot();
-    } else if (area === 'session' && changes[MFA_STORE.KEYS.locked]) {
-      // Locked in another page. Under "always" this page held the only other copy of the key.
-      if (MFA_STORE.wasLockedHere(changes)) return;
-      state.key = null;
-      boot();
-    } else if (area === 'session' && changes[MFA_STORE.KEYS.key] && changes[MFA_STORE.KEYS.key].newValue
-      && MFA_STORE.wasUnlockedHere(changes)) {
-      return;   // this page's own unlock
-    } else if (area === 'session' && (changes[MFA_STORE.KEYS.key] || changes[MFA_STORE.KEYS.stamp])) {
-      boot();
-    }
+  // The page's lock state, and how it follows the rest of the extension, live in page.js. This
+  // file only says what to show in each of the three states.
+  // A write refused because another page changed the vault is followed at once by the rebuild that
+  // the other page's write calls for, which would wipe the message. So it travels to the next page.
+  let notice = null;
+  const noticed = () => {
+    const message = notice;
+    notice = null;
+    return message ? h('p', { class: 'status-line err', role: 'status', 'data-testid': 'notice', text: message }) : null;
+  };
+  const page = MFA_PAGE.create({
+    setup: () => render(header(), section(t('manageNotSetUpTitle'), t('manageNotSetUp'))),
+    locked: () => render(header(), lockedCard()),
+    unlocked: () => render(header(), noticed(), exportSection(), importSection(), passwordSection(), lockSection(), resetSection(), aboutSection()),
   });
-
-  // Locks at once, as the popup does: the key leaves the session area and this page.
-  async function lockNow() {
-    if (!state.key) return;
-    state.key = null;
-    await MFA_STORE.lock();
-    await boot();
-  }
-
-  // This page can stay open in a tab for hours. Notice when the lock policy has locked the vault, and
-  // then lock properly, so that no key is left in the session area. Under "always" there is nothing
-  // to look for, and a rebuild every thirty seconds would wipe whatever the user is typing.
-  setInterval(async () => {
-    if (state.prefs.lockPolicy !== 'always' && state.key && !(await MFA_STORE.peekUnlockedKey(state.vault, state.prefs))) await lockNow();
-  }, 30000);
-  const active = () => { if (state.key) MFA_STORE.touch(); };
-  document.addEventListener('keydown', active);
-  document.addEventListener('pointerdown', active);
+  const state = page.state;
+  const { boot } = page;
 
   function header() {
     return h('header', {},
@@ -142,33 +81,14 @@
         UI.version() ? h('span', { class: 'version', text: 'v' + UI.version() }) : null,
         h('button', {
           type: 'button', class: 'icon', 'data-testid': 'lock', title: t('lockNow'), 'aria-label': t('lockNow'),
-          onclick: () => lockNow(),
+          onclick: () => page.lockNow(),
         }, UI.icon('lock'))));
   }
 
   function lockedCard() {
-    const input = passwordInput('unlock-input');
-    const error = errorBox();
-    const submit = async () => {
-      if (!input.value) return;
-      const password = input.value;
-      input.value = '';
-      try {
-        const { key, payload } = await MFA_STORE.unlock(password, state.vault);
-        const opened = await MFA_STORE.afterUnlock(password, key, state.vault, payload);
-        state.vault = opened.vault;
-        state.key = opened.key;
-        state.keyStamp = MFA_STORE.stampOf(opened.vault);
-        await boot();
-      } catch (e) {
-        const wrong = e instanceof MFA_VAULT.VaultError && e.code === 'BAD_PASSWORD';
-        showError(error, t(wrong ? 'wrongPassword' : failureMessage(e)), input);
-      }
-    };
-    return section(t('manageLockedTitle'), t('manageLockedIntro'),
-      h('form', { class: 'stack', onsubmit: (e) => { e.preventDefault(); submit(); } },
-        field(t('masterPasswordLabel'), input), error,
-        h('button', { type: 'submit', class: 'primary', 'data-testid': 'unlock' }, t('unlock'))));
+    const form = UI.unlockForm({ vault: () => state.vault, onUnlocked: page.admit });
+    setTimeout(() => form.querySelector('[data-testid="unlock-input"]').focus(), 0);   // once it is on the page
+    return section(t('manageLockedTitle'), t('manageLockedIntro'), form);
   }
 
   // ------------------------------------------------------------ export
@@ -330,6 +250,9 @@
       const known = new Set(state.accounts.map((item) => item.secret));
       const fresh = incoming.filter((item) => !known.has(item.secret));
       const duplicates = incoming.length - fresh.length;
+      if (incoming.length > MFA_VAULT.MAX_ACCOUNTS || state.accounts.length + fresh.length > MFA_VAULT.MAX_ACCOUNTS) {
+        return showError(error, t('tooManyAccounts', MFA_VAULT.MAX_ACCOUNTS));
+      }
       // An id that is taken already gets a new one.
       const taken = new Set(state.accounts.map((item) => item.id));
       for (const item of incoming) {
@@ -375,6 +298,7 @@
               await persist();
             } catch (err) {
               state.accounts = before;   // nothing was stored, so the page goes back to the list it has
+              if (err && err.message === MFA_STORE.CHANGED_MESSAGE) notice = failureMessage(err);
               return showError(box, failureMessage(err));
             }
             review.hidden = true;
@@ -453,6 +377,7 @@
             state.keyStamp = MFA_STORE.stampOf(vault);
             status.set(t('passwordChanged'), 'ok');
           } catch (err) {
+            if (err && err.message === MFA_STORE.CHANGED_MESSAGE) notice = failureMessage(err);
             showError(error, failureMessage(err));
           }
         },

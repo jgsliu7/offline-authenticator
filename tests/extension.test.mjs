@@ -177,6 +177,24 @@ await guard('extension', async () => {
   check('clicking a row copies the code without the clipboardWrite permission', /^\d{6}$/.test(copied)
     && (await popup.run('document.querySelectorAll("[data-testid=code]")[0].textContent')) === copied.slice(0, 3) + ' ' + copied.slice(3));
 
+  // ------------------------------------------------------------------ the buttons that open the manage page
+  // They need no "tabs" permission: chrome.tabs.create is open to every extension.
+  const manageTabs = async () => (await browser.connection.send('Target.getTargets')).result.targetInfos
+    .filter((info) => info.url.endsWith('/manage.html')).map((info) => info.targetId);
+  const closeTabs = async (ids) => { for (const targetId of ids) await browser.connection.send('Target.closeTarget', { targetId }); };
+  const waitOpened = async () => { for (let i = 0; i < 40 && !(await manageTabs()).length; i++) await sleep(150); return manageTabs(); };
+  await popup.click(id('backup-now'));   // the hint that comes with the third account
+  const fromHint = await waitOpened();
+  check('the Back up button of the hint opens the manage page in a tab', fromHint.length === 1, fromHint);
+  await closeTabs(fromHint);
+  await popup.close();
+  popup = await browser.open(pageUrl());
+  await settled(popup);
+  await popup.click(id('manage'));
+  const fromButton = await waitOpened();
+  check('the sliders button opens the manage page in a tab', fromButton.length === 1, fromButton);
+  await closeTabs(fromButton);
+
   // ------------------------------------------------------------------ the vault stays unlocked across popups
   await popup.close();
   popup = await browser.open(pageUrl());
@@ -410,7 +428,7 @@ await guard('extension', async () => {
   await manage.click(id('export-start'));
   await manage.until(visible(id('export-form')));
   await manage.type(id('export-password'), 'half typed');
-  await sleep(31500);
+  await manage.until('performance.now() > 31000', { timeout: 45000 });   // the page looks every thirty seconds since it loaded
   check('under the every-time policy the manage page is not rebuilt while the user is typing',
     (await manage.run(`document.querySelector(${JSON.stringify(id('export-password'))}).value`)) === 'half typed' && (await manage.run(visible(id('export-form')))));
   await ensureUnlocked(popup, NEW_MASTER);
@@ -463,12 +481,28 @@ await guard('extension', async () => {
   await popup.click(id('setup-continue'));
   await popup.until(exists(id('setup-finish')));
   await popup.click(id('lock-always'));
-  await popup.run(`(() => { const b = document.querySelector(${JSON.stringify(id('setup-finish'))}); b.click(); b.click(); })()`);
+  // Three submits: at once, 120 ms later (the key is being derived) and 260 ms later (the list is
+  // being built). A held Enter key repeats like that.
+  await popup.run(`(() => { const f = document.querySelector(${JSON.stringify(id('setup-finish'))}).form; f.requestSubmit();
+    setTimeout(() => f.requestSubmit(), 120); setTimeout(() => f.requestSubmit(), 260); })()`);
   await popup.until(exists(id('search')));
-  check('two clicks on Finish at once keep the policy that was chosen',
+  check('repeated submits of Finish keep the policy that was chosen',
     (await popup.run("chrome.storage.local.get('prefs').then((r) => r.prefs.lockPolicy)")) === 'always');
   check('and leave nothing in the session area', (await popup.run('chrome.storage.session.get("key")')).key === undefined);
   await popup.close();
+
+  // ------------------------------------------------------------------ the manage page resets, with the typed word
+  manage = await browser.open(manageUrl());
+  await settled(manage);
+  await unlockWith(manage, MASTER);
+  await manage.until(exists(id('export-start')));
+  await manage.click(id('reset-start'));
+  await manage.until(exists(id('reset-word')));
+  await manage.type(id('reset-word'), say('resetWord').toLowerCase());
+  await manage.click(id('reset-confirm'));
+  await manage.until(`${text(id('view'))}.includes(${JSON.stringify(say('manageNotSetUp'))})`);
+  check('the manage page can reset the vault too, once the word is typed', (await manage.run("chrome.storage.local.get('vault').then((r) => r.vault)")) === undefined);
+  await manage.close();
 
   check('no plaintext secret was ever found in the browser profile', (await foundOnDisk()).length === 0);
   const leaked = listRealDownloads().filter((name) => OURS.test(name) && !realBefore.has(name));

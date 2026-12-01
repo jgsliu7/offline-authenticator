@@ -70,7 +70,6 @@
   "backupHint": { "message": "账号不少了，建议导出一份加密备份。" },
   "backupNow": { "message": "去备份" },
   "dismiss": { "message": "不再提醒" },
-  "clockTitle": { "message": "30 秒周期还剩多少秒" },
 
   "back": { "message": "返回" },
   "nameLabel": { "message": "名称" },
@@ -159,5 +158,7 @@
   "nameHasControlChars": { "message": "名称里不能有换行或控制字符。" },
   "resetTypePrompt": { "message": "输入「删除」两个字确认" },
   "resetWord": { "message": "删除" },
-  "vaultChangedElsewhere": { "message": "账号刚在另一个窗口里被改动过。请先看一眼列表，再重试。" }
+  "vaultChangedElsewhere": { "message": "账号刚在另一个窗口里被改动过。请先看一眼列表，再重试。" },
+  "tooManyAccounts": { "message": "最多只能保存 $1 个账号。" },
+  "passwordUnusualMarks": { "message": "密码里有 Unicode 中还在扩充的字符区的字符，换用普通的字母吧。" }
 }

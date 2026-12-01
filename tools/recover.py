@@ -1,10 +1,14 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 The offline-authenticator contributors. Licensed under the Apache
+# License, Version 2.0; see the LICENSE file in the repository, or https://www.apache.org/licenses/LICENSE-2.0
 """Read and create encrypted vault files of the offline authenticator without the extension.
 
 This is an independent, pure standard-library implementation of ``docs/FORMAT.md``
 (Python 3.9+).  AES and GCM are implemented here from scratch because the standard
 library has no AES-GCM; PBKDF2-HMAC-SHA256 comes from ``hashlib`` (with a pure-Python
-fallback).  Everything is checked against the test vectors in ``test_recover.py``.
+fallback that is correct but far too slow for the recommended iteration count: it exists
+for builds without ``hashlib.pbkdf2_hmac``, which are rare).  Everything is checked against the test vectors in ``test_recover.py``.
 
 Usage::
 
@@ -36,6 +40,7 @@ import getpass
 import hashlib
 import hmac
 import json
+import locale
 import os
 import re
 import secrets
@@ -67,6 +72,9 @@ MAX_DATA_LEN = 1_048_576
 MAX_ACCOUNTS = 1000
 MAX_INPUT_BYTES = 4 * 1_048_576     # the largest file that is read at all
 MIN_PASSWORD_CHARS = 8
+# Combining Diacritical Marks Extended: still being filled in by new Unicode versions, which do not
+# all normalise such text alike. A password is better off without them.
+_UNSETTLED_MARKS = re.compile(r'[\U00001ab0-\U00001aff]')
 
 ALGORITHMS = ('SHA-1', 'SHA-256', 'SHA-512')
 _HASHES = {'SHA-1': hashlib.sha1, 'SHA-256': hashlib.sha256, 'SHA-512': hashlib.sha512}
@@ -88,7 +96,7 @@ _WS_RE = re.compile('[' + _JS_WS + ']+')
 _TRIM_RE = re.compile('^(?:[' + _JS_WS + ']+)|(?:[' + _JS_WS + ']+)$')
 # Control characters and the marks that change the writing direction have no place in a name:
 # an imported file could use one to pass an issuer off as another.
-_CONTROL_RE = re.compile('[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]')
+_CONTROL_RE = re.compile('[\u0000-\u001f\u007f-\u009f\u061c\u200b-\u200f\u202a-\u202e\u2060-\u2069]')
 _UPPER = str.maketrans('abcdefghijklmnopqrstuvwxyz', 'ABCDEFGHIJKLMNOPQRSTUVWXYZ')
 _MISSING = object()
 
@@ -489,7 +497,7 @@ def totp(secret, algorithm='SHA-1', digits=6, period=30, now=None):
 
 def _derive_issuer_account(name):
     """Split ``name`` at the first ASCII or full-width colon."""
-    positions = [p for p in (name.find(':'), name.find('：')) if p >= 0]
+    positions = [p for p in (name.find(':'), name.find('：')) if p > 0]   # a leading colon is no separator, as in the extension
     if not positions:
         return '', name
     p = min(positions)
@@ -519,6 +527,27 @@ def _int_field(entry, key, low, high, default, where, error):
     if not is_json_integer(value) or not low <= value <= high:
         raise error(f'{where}: {key} is invalid (an integer from {low} to {high})')
     return int(value)
+
+
+def _control_character(value, where, field, error, for_writer):
+    """A control character or an invisible mark in a text field. A writer refuses it. A reader keeps
+    it and says so: a backup that holds one must still be readable, and the characters are shown
+    escaped, so that they cannot pass one issuer off as another on the terminal either."""
+    if not _CONTROL_RE.search(value):
+        return
+    if for_writer:
+        raise error(f'{where}: {field} contains a control character')
+    sys.stderr.write(f'Warning: {where}: {field} holds a control character or an invisible mark; it is shown escaped.\n')
+
+
+def _lone_surrogate(value, where, field, error, for_writer):
+    if for_writer and any('\ud800' <= ch <= '\udfff' for ch in value):
+        raise error(f'{where}: {field} holds a broken character (a lone surrogate)')
+
+
+def visible(text):
+    """Control characters and invisible marks as their code points, so that they can be seen."""
+    return _CONTROL_RE.sub(lambda m: '\\u%04x' % ord(m.group(0)) if ord(m.group(0)) > 0xff else '\\x%02x' % ord(m.group(0)), text)
 
 
 def normalize_account(entry, idx, seen_ids, error, for_writer=False):
@@ -556,8 +585,8 @@ def normalize_account(entry, idx, seen_ids, error, for_writer=False):
     name = stripped
     if not 1 <= len(name) <= 80:
         raise error(f'{where}: name has an invalid length (1 to 80 characters once trimmed)')
-    if _CONTROL_RE.search(name):
-        raise error(f'{where}: name contains a control character')
+    _control_character(name, where, 'name', error, for_writer)
+    _lone_surrogate(name, where, 'name', error, for_writer)
     out['name'] = name
 
     secret = entry.get('secret')
@@ -574,16 +603,18 @@ def normalize_account(entry, idx, seen_ids, error, for_writer=False):
         issuer = default_issuer
     elif not isinstance(issuer, str) or len(issuer) > 64:
         raise error(f'{where}: issuer is invalid (a string of at most 64 characters)')
-    elif _CONTROL_RE.search(issuer):
-        raise error(f'{where}: issuer contains a control character')
+    else:
+        _control_character(issuer, where, 'issuer', error, for_writer)
+        _lone_surrogate(issuer, where, 'issuer', error, for_writer)
     out['issuer'] = issuer
     account = entry.get('account', _MISSING)
     if account is _MISSING or account is None or account == '':
         account = default_account
     elif not isinstance(account, str) or len(account) > 128:
         raise error(f'{where}: account is invalid (a string of at most 128 characters)')
-    elif _CONTROL_RE.search(account):
-        raise error(f'{where}: account contains a control character')
+    else:
+        _control_character(account, where, 'account', error, for_writer)
+        _lone_surrogate(account, where, 'account', error, for_writer)
     out['account'] = account
 
     algorithm = entry.get('algorithm', 'SHA-1')
@@ -597,8 +628,8 @@ def normalize_account(entry, idx, seen_ids, error, for_writer=False):
     if added is not _MISSING and added is not None and added != '':
         if not isinstance(added, str) or len(added) > 32:
             raise error(f'{where}: added is invalid (a string of at most 32 characters)')
-        if _CONTROL_RE.search(added):
-            raise error(f'{where}: added contains a control character')
+        _control_character(added, where, 'added', error, for_writer)
+        _lone_surrogate(added, where, 'added', error, for_writer)
         out['added'] = added
     return out
 
@@ -778,17 +809,28 @@ def _write_file(path, text, force=False):
     if not force and os.path.exists(path):
         raise UsageError(f'{path} exists already; pass --force to replace it')
     directory, name = os.path.split(path)
+    tmp = None
     try:
         fd, tmp = tempfile.mkstemp(dir=directory or '.', prefix=name + '.tmp.')   # 0o600, and a name of its own
         with os.fdopen(fd, 'w', encoding='utf-8') as f:
             f.write(text)
+            f.flush()
+            os.fsync(f.fileno())   # on disk, not only in the cache, before the file replaces anything
         os.replace(tmp, path)
+    except UnicodeEncodeError:
+        _discard(tmp)
+        raise UsageError(f'Cannot write {path}: the text holds a broken character') from None
     except OSError as e:
+        _discard(tmp)
+        raise UsageError(f'Cannot write {path}: {e.strerror or type(e).__name__}') from None
+
+
+def _discard(tmp):
+    if tmp is not None:
         try:
             os.unlink(tmp)
         except OSError:
             pass
-        raise UsageError(f'Cannot write {path}: {e.strerror or type(e).__name__}') from None
 
 
 def read_password(from_stdin, confirm=False):
@@ -810,6 +852,7 @@ def read_password(from_stdin, confirm=False):
                 line = line[:-1]
         password = line
     else:
+        _utf8_terminal()
         try:
             password = getpass.getpass('Master password: ')
             if confirm:
@@ -817,11 +860,28 @@ def read_password(from_stdin, confirm=False):
         except (EOFError, KeyboardInterrupt):
             sys.stderr.write('\n')
             raise UsageError('No password entered') from None
+        except UnicodeDecodeError:
+            raise UsageError('The password could not be read as UTF-8 text; use --password-stdin') from None
         if confirm and password != again:
             raise UsageError('The two passwords differ')
     if confirm and len(password) < MIN_PASSWORD_CHARS:
         raise UsageError(f'The master password must have at least {MIN_PASSWORD_CHARS} characters')
+    if confirm and _UNSETTLED_MARKS.search(password):
+        raise UsageError('The master password holds a mark from a Unicode block that is still being filled in; '
+                         'browsers and this tool may not agree on its normal form. Use ordinary letters.')
     return prepare_password(password)
+
+
+def _utf8_terminal():
+    """Make the terminal decode what is typed as UTF-8, whatever the locale says. Under Python 3.9
+    with a non-UTF-8 locale, getpass() would decode the password in that locale: silently into
+    another password, or into a UnicodeDecodeError."""
+    for name in ('C.UTF-8', 'en_US.UTF-8', 'UTF-8'):
+        try:
+            locale.setlocale(locale.LC_CTYPE, name)
+            return
+        except locale.Error:
+            continue
 
 
 def load_accounts_file(path):
@@ -857,8 +917,8 @@ def _warn_secrets():
 
 def _display_name(account):
     if account['issuer']:
-        return f"{account['issuer']}: {account['account']}"
-    return account['account']
+        return f"{visible(account['issuer'])}: {visible(account['account'])}"
+    return visible(account['account'])
 
 
 def cmd_show(args):
@@ -886,6 +946,9 @@ def cmd_show(args):
 
 
 def cmd_create(args):
+    # Before anything costs a password: the file that must not be replaced.
+    if not args.force and os.path.exists(args.out):
+        raise UsageError(f'{args.out} exists already; pass --force to replace it')
     accounts = load_accounts_file(args.accounts)
     if not MIN_ITERATIONS <= args.iterations <= MAX_ITERATIONS:
         raise UsageError(f'The iteration count is out of range (expected {MIN_ITERATIONS:,} to {MAX_ITERATIONS:,})')
@@ -901,6 +964,11 @@ def build_parser():
         prog='recover.py',
         description='Read or create encrypted backup files of Offline Authenticator without the extension '
                     '(see docs/FORMAT.md).',
+        epilog='The password is asked for without echo, or read from the first line of standard input with '
+               '--password-stdin; it is never given as an argument. Exit codes: 0 success; 2 usage error, '
+               'unreadable file, unsupported format or malformed header; 3 wrong password or damaged file; '
+               '4 the contents are not valid; 1 internal error (set RECOVER_DEBUG=1 for a traceback).',
+        formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     sub = parser.add_subparsers(dest='command', required=True, metavar='{show,create}')
 
@@ -936,6 +1004,9 @@ def main(argv=None):
     except VaultError as e:
         sys.stderr.write(f'recover.py: {e}\n')
         return e.exit_code
+    except KeyboardInterrupt:
+        sys.stderr.write('\n')
+        return 130
     except Exception as e:  # noqa: BLE001 - never dump a traceback from a tool that handles secrets
         if os.environ.get('RECOVER_DEBUG'):
             raise

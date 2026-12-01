@@ -11,8 +11,12 @@
     return chrome.i18n.getMessage(key, subs.length ? subs : undefined) || key;
   }
 
+  // The language the interface is shown in: Chinese for the Chinese locales the catalogs cover,
+  // English for everything else. The page's language and the links must go by this, not by the
+  // browser's own locale, which may be French while the interface falls back to English.
   function language() {
-    return (realI18n && chrome.i18n.getUILanguage && chrome.i18n.getUILanguage()) || 'en';
+    const ui = (realI18n && chrome.i18n.getUILanguage && chrome.i18n.getUILanguage()) || 'en';
+    return /^zh([-_](cn|sg|hans))?$/i.test(ui) ? 'zh-CN' : 'en';
   }
 
   // h('div', { class: 'row', title: 'x', onclick: fn }, child, 'text', ...)
@@ -69,6 +73,56 @@
 
   function passwordInput(testId) {
     return h('input', { type: 'password', autocomplete: 'off', spellcheck: 'false', 'data-testid': testId });
+  }
+
+  // The form that asks for the master password; both pages use it. One try at a time: the button is
+  // disabled while the key is derived, and after a wrong password the next try waits a moment.
+  // `vault()` gives the vault to open; `onUnlocked` gets what the store returned once it opened.
+  function unlockForm({ vault, onUnlocked, extra }) {
+    const input = passwordInput('unlock-input');
+    const error = errorBox();
+    const button = h('button', { type: 'submit', class: 'primary', 'data-testid': 'unlock' }, t('unlock'));
+    let failures = 0;
+    let waiting = false;
+    const submit = async () => {
+      if (waiting || !input.value) return;
+      const password = input.value;
+      input.value = '';
+      button.disabled = true;
+      try {
+        const envelope = vault();   // read once: another page may change it while the key is derived
+        const { key, payload } = await MFA_STORE.unlock(password, envelope);
+        const opened = await MFA_STORE.afterUnlock(password, key, envelope, payload);
+        failures = 0;
+        await onUnlocked(opened);
+      } catch (e) {
+        const wrong = e instanceof MFA_VAULT.VaultError && e.code === 'BAD_PASSWORD';
+        showError(error, t(wrong ? 'wrongPassword' : failureMessage(e)), input);
+        if (wrong) {
+          // Slows down someone typing guesses at the keyboard. Real protection is the cost of the
+          // key derivation and the strength of the password.
+          failures += 1;
+          waiting = true;
+          await new Promise((resolve) => setTimeout(resolve, Math.min(500 * 2 ** (failures - 1), 5000)));
+          waiting = false;
+        }
+      }
+      button.disabled = false;
+    };
+    return h('form', { class: 'stack', onsubmit: (e) => { e.preventDefault(); submit(); } },
+      field(t('masterPasswordLabel'), input), error, button, extra || null);
+  }
+
+  // Ctrl+L (Cmd+L on a Mac) locks from any view. Matched by physical key, as browsers match their
+  // own shortcuts, so that it works on every keyboard layout. Only without Alt: on Windows and
+  // Linux AltGr arrives as Ctrl+Alt, and a Polish keyboard types "ł" with AltGr+L.
+  function lockOnShortcut(lock) {
+    document.addEventListener('keydown', (e) => {
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && (e.code === 'KeyL' || e.key.toLowerCase() === 'l')) {
+        e.preventDefault();
+        lock();
+      }
+    });
   }
 
   // Deleting everything takes a typed word, not two clicks: the control sits on a screen that anyone
@@ -130,21 +184,27 @@
   let common = null;
   function isCommonPassword(password) {
     if (!common) common = new Set(String(globalThis.COMMON_PASSWORDS || '').split('\n'));
-    // Compared as its letters, lower case, in a normal form: "Password1!", "password 123" and
-    // full-width letters are all the common password "password".
-    const shape = password.normalize('NFKC').toLowerCase().replace(/\P{L}/gu, '');
-    return shape.length > 0 && common.has(shape);
+    // Compared twice, both lower case and in a normal form: as typed, which catches "12345678"
+    // and "passw0rd", and as its letters only, which makes "Password1!", "password 123" and
+    // full-width letters all the common password "password".
+    const typed = password.normalize('NFKC').toLowerCase();
+    const shape = typed.replace(/\P{L}/gu, '');
+    return common.has(typed) || (shape.length > 0 && common.has(shape));
   }
 
   const MIN_PASSWORD_LENGTH = 8;
   const MAX_PASSWORD_LENGTH = 256;
 
-  // A message key when the text cannot be a master password, otherwise null.
+  // A message key when the text cannot be a master password, otherwise null. The last rule keeps
+  // out a Unicode block that is still being filled in with combining marks: browsers and other
+  // software do not all normalise its characters alike, and a password must normalise the same
+  // everywhere, or a backup opens in one place and not the other.
   function passwordProblem(password) {
     const length = Array.from(password).length;
     if (length < MIN_PASSWORD_LENGTH) return 'passwordTooShort';
     if (length > MAX_PASSWORD_LENGTH) return 'passwordTooLong';
     if (isCommonPassword(password)) return 'passwordTooCommon';
+    if (/[\u{1ab0}-\u{1aff}]/u.test(password)) return 'passwordUnusualMarks';
     return null;
   }
 
@@ -235,7 +295,7 @@
   // ---------------------------------------------------------------- pages
 
   const SOURCE = 'https://github.com/jgsliu7/offline-authenticator';
-  const PRIVACY = language().toLowerCase().startsWith('zh') ? 'PRIVACY.zh-CN.md' : 'PRIVACY.md';
+  const PRIVACY = language() === 'zh-CN' ? 'PRIVACY.zh-CN.md' : 'PRIVACY.md';
   const LINKS = {
     source: SOURCE,
     privacy: SOURCE + '/blob/main/' + PRIVACY,
@@ -271,7 +331,7 @@
   }
 
   globalThis.MFA_UI = {
-    t, language, h, announce, errorBox, showError, failureMessage, field, passwordInput, resetControl,
+    t, language, h, announce, errorBox, showError, failureMessage, field, passwordInput, unlockForm, resetControl, lockOnShortcut,
     copyText, passwordProblem, formatCode,
     accountOptions, accountLabels, accountTitle, otpauthLink, nowText, badge, openManagePage, version,
     LINKS, icon,

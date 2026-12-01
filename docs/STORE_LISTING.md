@@ -68,7 +68,7 @@ WHAT IT DOES NOT PROTECT AGAINST
 Someone who can use your browser while the vault is unlocked can see your codes. Lock your screen when you step away, or choose a stricter lock policy. Keeping the second factor in the browser you log in from puts both factors in one place: use a separate device for accounts where that matters.
 
 OPEN SOURCE
-About 2,000 lines of plain JavaScript with no dependencies, under the Apache License 2.0. Read the code, the backup format and the security policy: https://github.com/jgsliu7/offline-authenticator
+About 2,200 lines of plain JavaScript with no dependencies, under the Apache License 2.0. Read the code, the backup format and the security policy: https://github.com/jgsliu7/offline-authenticator
 ```
 
 The Chinese listing:

@@ -8,7 +8,8 @@ import plugin from 'eslint-plugin-no-unsanitized';
 
 // The extension's scripts are plain pages, not modules: they see each other through these globals.
 const EXTENSION_GLOBALS = {
-  MFA_TOTP: 'readonly', MFA_VAULT: 'readonly', MFA_STORE: 'readonly', MFA_UI: 'readonly', COMMON_PASSWORDS: 'readonly',
+  MFA_TOTP: 'readonly', MFA_VAULT: 'readonly', MFA_STORE: 'readonly', MFA_UI: 'readonly', MFA_PAGE: 'readonly',
+  COMMON_PASSWORDS: 'readonly',
 };
 
 export default [

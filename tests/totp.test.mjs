@@ -39,7 +39,10 @@ await guard('totp', async () => {
   check('a 17-character secret normalises to 16 characters', T.normalizeSecret('GEZDGNBVGY3TQOJQA') === 'GEZDGNBVGY3TQOJQ');
   check('a secret whose last character carries spare bits is not canonical', !T.isCanonicalSecret('GEZDGNBVGY3TQOJQQ'));
   check('normalising drops the spare bits', T.normalizeSecret('GEZDGNBVGY3TQOJQQ') === 'GEZDGNBVGY3TQOJQ');
-  check('15 characters are too short to be a secret', T.normalizeSecret('GEZDGNBVGY3TQOJ') === null);
+  check('15 characters are too short to be secret', T.normalizeSecret('GEZDGNBVGY3TQOJ') === null);
+  check('only a to z are folded to upper case, as the recovery tool folds them',
+    T.normalizeSecret(SEED10.toLowerCase()) === SEED10 && T.normalizeSecret('\u0131BSWY3DPEHPK3PXP') === null
+    && T.normalizeSecret('\u017fEZDGNBVGY3TQOJQGEZQ') === null);
   check('129 characters are too long to be a secret', T.normalizeSecret(SEED32 + SEED32 + SEED32 + SEED32.slice(0, 1)) === null);
   check('a 128-character secret is accepted', longest.length === 128 && T.normalizeSecret(longest) === longest);
 
@@ -50,6 +53,11 @@ await guard('totp', async () => {
   // RFC 6238, HMAC-SHA256 (the table gives 8 digits)
   for (const [time, code] of [[59, '46119246'], [1111111109, '68084774'], [1111111111, '67062674'], [1234567890, '91819424'], [2000000000, '90698825'], [20000000000, '77737706']]) {
     check(`totp SHA-256, 8 digits at ${time}`, (await T.totp(SEED32, time * 1000, { algorithm: 'SHA-256', digits: 8 })) === code);
+  }
+  // RFC 6238, HMAC-SHA512 (the seed is 64 bytes of "1234567890"; the table gives 8 digits)
+  const SEED64 = T.encodeBase32(new TextEncoder().encode('1234567890'.repeat(6) + '1234'));
+  for (const [time, code] of [[59, '90693936'], [1111111109, '25091201'], [1111111111, '99943326'], [1234567890, '93441116'], [2000000000, '38618901'], [20000000000, '47863826']]) {
+    check(`totp SHA-512, 8 digits at ${time}`, (await T.totp(SEED64, time * 1000, { algorithm: 'SHA-512', digits: 8 })) === code);
   }
   check('period and digits are honoured', (await T.totp(SEED20, 59 * 1000, { period: 60, digits: 7 })).length === 7);
 

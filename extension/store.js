@@ -194,9 +194,9 @@
     if (envelope.kdf.iterations < MFA_VAULT.RECOMMENDED_ITERATIONS) {
       const salt = MFA_VAULT.fromBase64(envelope.kdf.salt);
       key = await MFA_VAULT.deriveKey(password, salt, MFA_VAULT.RECOMMENDED_ITERATIONS);
-      await assertCurrent(envelope);   // another page may have changed the accounts meanwhile
       vault = await storeAccounts(key, payload.accounts, salt, MFA_VAULT.RECOMMENDED_ITERATIONS);
     }
+    await assertCurrent(envelope);   // another page may have changed the accounts meanwhile
     await keepIfAllowed(key, vault);
     return { vault, key };
   }
@@ -213,7 +213,7 @@
   let lastLock = null;
 
   async function lock() {
-    const stamp = Date.now();
+    const stamp = MFA_VAULT.newId();   // fresh at every lock; two locks never share one
     lastLock = stamp;
     lastUnlock = null;
     await session.set({ [KEYS.locked]: stamp });

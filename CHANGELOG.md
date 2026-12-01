@@ -17,14 +17,18 @@ encrypts them.
 - A first-run flow: disclosure and consent, choosing the master password (weak and common passwords
   are refused), and choosing when to ask for it again.
 - Lock policies: until the browser exits, after 15 idle minutes, or every time. A lock button and
-  `Ctrl+L` / `Cmd+L`, which lock every window of the extension that is open.
+  `Ctrl+L` / `Cmd+L`, in the popup and the manage page alike, which lock every window of the
+  extension that is open. (`AltGr+L` is a letter on some keyboards, and is left alone.)
 - Encrypted backups, and import of backups, of version 1.x `accounts.js` files and of `otpauth://`
-  links.
+  links. The list holds at most 1,000 accounts.
+- Names may hold any letter, but no line breaks, control characters or invisible marks: an imported
+  file could use those to pass one issuer off as another.
 - Changing the master password, and resetting the extension.
 - Seeing a secret and its `otpauth://` link, after asking for the master password again.
 - Deleting everything takes a typed word, not two clicks.
 - Interface in English and Chinese.
-- `tools/recover.py`, which reads and creates backup files with nothing but Python.
+- `tools/recover.py`, which reads and creates backup files with nothing but Python. It reads a
+  backup whose names hold such characters, with a warning, and shows them escaped.
 - A content security policy of `default-src 'none'`: nothing loads from anywhere but the extension
   itself, in any way.
 - Keyboard operation and screen-reader support throughout: the code of every account is part of

@@ -92,12 +92,16 @@ await guard('pages', async () => {
   await page.type(id('pw2'), 'password1');
   await page.click(id('setup-continue'));
   check('a common password is refused', (await page.run(text(id('error')))) === '这个密码在常见密码表里，换一个吧。');
-  for (const disguised of ['Password1!', 'password123!', 'ＰＡＳＳＷＯＲＤ', ' password ']) {
+  for (const disguised of ['Password1!', 'password123!', 'ＰＡＳＳＷＯＲＤ', ' password ', '12345678', 'passw0rd', 'TrustNo1']) {
     await page.type(id('pw1'), disguised);
     await page.type(id('pw2'), disguised);
     await page.click(id('setup-continue'));
     check(`a common password in disguise is refused: ${disguised}`, (await page.run(text(id('error')))) === '这个密码在常见密码表里，换一个吧。' && (await page.run(exists(id('setup-finish')))) === false);
   }
+  await page.type(id('pw1'), '\u{1ab0}' + MASTER);
+  await page.type(id('pw2'), '\u{1ab0}' + MASTER);
+  await page.click(id('setup-continue'));
+  check('a mark from a Unicode block that is still being filled in is refused', (await page.run(text(id('error')))) === '密码里有 Unicode 中还在扩充的字符区的字符，换用普通的字母吧。');
   await page.type(id('pw1'), MASTER);
   await page.type(id('pw2'), MASTER + 'x');
   await page.click(id('setup-continue'));
@@ -210,6 +214,11 @@ await guard('pages', async () => {
   check('after a deletion the focus is on the Undo button, where a keyboard user finds it at once', (await page.run('document.activeElement.dataset.testid')) === 'undo');
   await page.click(id('undo'));
   await page.until(`${count(ROW)} === 3`);
+  await page.run(`document.querySelectorAll(${JSON.stringify(ROW)})[0].querySelector(${JSON.stringify(id('edit'))}).focus()`);
+  await page.press('Enter');
+  check('Enter on the edit button opens the edit view; it does not copy', (await page.run(exists(id('rename')))) && (await page.run(exists(id('secret-value')))) === false);
+  await page.click(id('back'));
+  await page.until(exists(id('search')));
   await page.run(`document.querySelectorAll(${JSON.stringify(ROW)})[0].focus()`);
   await page.press('ArrowDown');
   check('the arrow keys move through the rows once one of them has the focus',
@@ -243,6 +252,9 @@ await guard('pages', async () => {
   await unlockWith(page, MASTER);
   await page.until(exists(ROW));
   check('the vault unlocks again afterwards', (await page.run(count(ROW))) === 3);
+  await page.press('L', 3);   // Ctrl+Alt+L is what AltGr+L arrives as on Windows and Linux: "ł" on a Polish keyboard
+  await pause(page, 400);
+  check('AltGr+L does not lock the vault', (await page.run(count(ROW))) === 3 && (await page.run(exists(id('unlock-input')))) === false);
 
   // ------------------------------------------------------------------ reset
   await page.click(id('lock'));
@@ -256,7 +268,7 @@ await guard('pages', async () => {
   check('the wrong word keeps the button disabled', (await confirmDisabled()));
   await page.type(id('reset-word'), '删除');
   await page.until(`!document.querySelector(${JSON.stringify(id('reset-confirm'))}).disabled`);
-  await page.click(id('reset-confirm'));
+  await page.press('Enter');   // in the word field, as a keyboard user would
   await page.until(exists(id('setup-continue')));
   check('resetting returns to the first screen with nothing left', (await page.run(count(ROW))) === 0 && (await page.run(exists(id('setup-consent')))));
 
@@ -313,6 +325,35 @@ await guard('pages', async () => {
   check('no exception was thrown in the manage page', manage.exceptions().length === 0, manage.exceptions());
   await manage.close();
   await page.close();
+
+  // ------------------------------------------------------------------ the manage page with a vault (storage emulated)
+  const seeder = await openFile(browser, 'popup.html', { seed: {} });
+  await setUp(seeder);
+  await addAccount(seeder, 'GitHub:alice', SEED10);
+  const seed = { local: await seeder.run('chrome.storage.local.get(null)'), session: await seeder.run('chrome.storage.session.get(null)') };
+  await seeder.close();
+  const full = await openFile(browser, 'manage.html', { width: 680, seed });
+  await full.until(exists(id('export-start')));
+  check('the manage page sets the language and the title of its document', (await full.run('document.documentElement.lang + "|" + document.title')) === 'zh-CN|离线验证器');
+  await full.press('L', 2);   // Ctrl+L
+  await full.until(exists(id('unlock-input')));
+  check('Ctrl+L locks the manage page as well', (await full.run(count('h2'))) === 1);
+  await full.type(id('unlock-input'), 'wrong password');
+  await full.click(id('unlock'));
+  await full.until(`${text(id('error'))} === '主密码不对。'`);
+  check('after a wrong password the manage page too makes the next try wait', (await full.run(`document.querySelector(${JSON.stringify(id('unlock'))}).disabled`)));
+  await full.until(`!document.querySelector(${JSON.stringify(id('unlock'))}).disabled`);
+  await unlockWith(full, MASTER);
+  await full.until(exists(id('export-start')));
+  const letter = (n) => String.fromCharCode(65 + (n % 26));
+  const letters = (i) => 'AAAAAA' + letter(Math.floor(i / 676)) + 'AAA' + letter(Math.floor(i / 26)) + 'AAA' + letter(i) + 'A';   // 16 letters A-Z: a valid, distinct seed
+  const tooMany = Array.from({ length: 1001 }, (_, i) => 'otpauth://totp/Service' + i + ':user?secret=' + letters(i)).join('\n');
+  await full.type(id('import-text'), tooMany);
+  await full.click(id('import-parse'));
+  await full.until(`${texts(id('error'))}.includes('最多只能保存 1000 个账号。')`);   // each section has its own error line
+  check('a list that would grow past a thousand accounts is refused with a reason, not as a damaged file', (await full.run(exists(id('import-summary')))) === false);
+  check('no exception was thrown in the manage page with a vault', full.exceptions().length === 0, full.exceptions());
+  await full.close();
 });
 
 if (browser) {

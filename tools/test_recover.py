@@ -694,7 +694,7 @@ class TestPayloadValidation(unittest.TestCase):
         self.assertEqual((derive('ACME Co：alice')['issuer'], derive('ACME Co：alice')['account']), ('ACME Co', 'alice'))
         self.assertEqual((derive('bob')['issuer'], derive('bob')['account']), ('', 'bob'))
         self.assertEqual((derive('a：b:c')['issuer'], derive('a：b:c')['account']), ('a', 'b:c'))
-        self.assertEqual((derive(':alice')['issuer'], derive(':alice')['account']), ('', 'alice'))
+        self.assertEqual((derive(':alice')['issuer'], derive(':alice')['account']), ('', ':alice'))   # as the extension splits it
         explicit = R.validate_payload(payload_bytes([{'id': 'a', 'name': 'x:y', 'secret': SECRET_20, 'issuer': 'I'}]))[0]
         self.assertEqual((explicit['issuer'], explicit['account']), ('I', 'y'))
 
@@ -719,17 +719,22 @@ class TestPayloadValidation(unittest.TestCase):
                                       R.UsageError, for_writer=True)
         self.assertEqual(written['name'], 'bob')
 
-    def test_control_characters_are_refused_in_every_text_field(self):
+    def test_control_characters_are_refused_by_the_writer_and_flagged_by_the_reader(self):
         # Line breaks, control characters and the marks that change the writing direction would
-        # let an imported file pass one issuer off as another. Reader and writer refuse them alike.
+        # let an imported file pass one issuer off as another. A writer refuses them. A reader keeps
+        # them and says so: a backup that holds one must still be readable.
         for field in ('name', 'issuer', 'account', 'added'):
-            for bad in ('a\nb', 'a\x00b', 'a\tb', '\u202eb', 'a\u2066b', 'a\x7fb', 'a\x85b'):
+            for bad in ('a\nb', 'a\x00b', 'a\tb', '\u202eb', 'a\u2066b', 'a\x7fb', 'a\x85b', 'a\u200bb', 'a\u061cb'):
                 with self.subTest(field=field, bad=repr(bad)):
                     entry = valid_account(**{field: bad})
-                    with self.assertRaises(R.PayloadError):
-                        R.validate_payload(payload_bytes([entry]))
+                    stderr = io.StringIO()
+                    with contextlib.redirect_stderr(stderr):
+                        kept = R.validate_payload(payload_bytes([entry]))[0]
+                    self.assertEqual(kept[field], bad)
+                    self.assertIn(field + ' holds a control character', stderr.getvalue())
                     with self.assertRaises(R.UsageError):
                         R.normalize_account(dict(entry, id='a1'), 1, set(), R.UsageError, for_writer=True)
+        self.assertEqual(R.visible('a\x1b[31mb\u202ec'), 'a\\x1b[31mb\\u202ec')
         kept = R.validate_payload(payload_bytes([valid_account(name='\u793a\u4f8b\u670d\u52a1 alice:bob')]))[0]['name']
         self.assertEqual(kept, '\u793a\u4f8b\u670d\u52a1 alice:bob')
 
@@ -1204,6 +1209,48 @@ class TestCLI(unittest.TestCase):
             f.write('[' * 100000 + ']' * 100000)
         code, out, err = run_cli('show', deep, '--password-stdin', stdin='x\n')
         self.assertEqual(code, 2, out + err)
+        self.assertNotIn('internal error', err)
+
+    def test_show_reads_a_file_whose_name_holds_a_control_character(self):
+        # A file written before the rule existed must still open: warned about, and escaped on screen.
+        raw = dict(valid_account(), name='Svc\x1b[31mEvil:alice', issuer=None, account=None)   # shown by its name
+        vault = self.path('legacy.json')
+        with open(vault, 'w', encoding='utf-8') as f:
+            f.write(R.build_vault([raw], R.prepare_password(TEST_PASSWORD), 1000000))
+        code, out, err = run_cli('show', vault, '--password-stdin', stdin=TEST_PASSWORD + '\n')
+        self.assertEqual(code, 0, err)
+        self.assertIn('Warning: Account 1: name holds a control character', err)
+        self.assertIn('Svc\\x1b[31mEvil: alice', out)
+        self.assertNotIn('\x1b', out)
+
+    def test_create_refuses_a_broken_character_and_an_unsettled_mark(self):
+        accounts = self.path('broken.accounts.json')
+        with open(accounts, 'w', encoding='utf-8') as f:
+            f.write(json.dumps([dict(valid_account(), name='a\ud800b')]))
+        code, out, err = run_cli('create', self.path('broken.json'), '--accounts', accounts, '--password-stdin',
+                                 '--iterations', '1000000', stdin=TEST_PASSWORD + '\n')
+        self.assertEqual(code, 2, out + err)
+        self.assertIn('broken character', err)
+        with open(accounts, 'w', encoding='utf-8') as f:
+            f.write(json.dumps(EXAMPLE_ACCOUNTS))
+        code, out, err = run_cli('create', self.path('marks.json'), '--accounts', accounts, '--password-stdin',
+                                 '--iterations', '1000000', stdin=TEST_PASSWORD + ' \U00001ac0\n')
+        self.assertEqual(code, 2, out + err)
+        self.assertIn('still being filled in', err)
+
+    def test_create_checks_the_output_file_before_asking_for_a_password(self):
+        (code, out, err), created = self.create(EXAMPLE_ACCOUNTS, 'taken.json', TEST_PASSWORD, 1000000)
+        self.assertEqual(code, 0, err)
+        code, out, err = run_cli('create', created, '--accounts', self.accounts_json, '--password-stdin', stdin='')
+        self.assertEqual(code, 2, out + err)
+        self.assertIn('exists already', err)   # and not: no password on standard input
+
+    def test_create_into_a_missing_directory_is_a_usage_error(self):
+        out_path = self.path('no/such/dir/new.json')
+        code, out, err = run_cli('create', out_path, '--accounts', self.accounts_json, '--password-stdin',
+                                 '--iterations', '1000000', stdin=TEST_PASSWORD + '\n')
+        self.assertEqual(code, 2, out + err)
+        self.assertIn('Cannot write', err)
         self.assertNotIn('internal error', err)
 
     def test_output_file_is_private_and_leaves_no_temporary_file(self):

@@ -47,7 +47,9 @@ exits, when the extension is reloaded, updated or disabled, and at every lock.
 - hibernation files and crash dumps, which may contain memory.
 - a weak master password. The extension refuses passwords under 8 characters, and those on a list of
   ten thousand common passwords, also when they are disguised with digits, symbols or full-width
-  letters. The real defence is the cost of the key derivation and the strength of your password:
+  letters. It also refuses a password with a mark from a Unicode block that is still being filled
+  in: such a password might not normalise the same in every software, and then a backup opens in
+  one place and not in another. The real defence is the cost of the key derivation and the strength of your password:
   use a long phrase.
 - the fundamental point that keeping the second factor in the browser you log in from keeps both
   factors in one place. Use a separate device for accounts where that matters.

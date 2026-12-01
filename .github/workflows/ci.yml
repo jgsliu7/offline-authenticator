@@ -35,6 +35,17 @@ jobs:
       - run: npm ci
       - run: npm run lint
 
+  oldest-python:
+    # The tool promises Python 3.9; its suite is run there, and nothing else needs the browser.
+    name: the recovery tool on Python 3.9
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7
+        with:
+          python-version: "3.9"
+      - run: python -m unittest tools.test_recover
+
   test:
     needs: lint
     name: test (${{ matrix.os }})
@@ -64,7 +75,7 @@ jobs:
           else google-chrome --version; fi
 
   package:
-    needs: [secrets, test]
+    needs: [secrets, test, oldest-python]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
@@ -91,7 +102,9 @@ jobs:
           node-version: 22
       - run: npm run build
       - name: The tag matches the version in the manifest
-        run: test "v$(node -p "require('./extension/manifest.json').version")" = "${GITHUB_REF_NAME}"
+        run: |
+          test "v$(node -p "require('./extension/manifest.json').version")" = "${GITHUB_REF_NAME}"
+          test "$(node -p "require('./package.json').version")" = "$(node -p "require('./extension/manifest.json').version")"
       - uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60  # v3
         with:
           files: |

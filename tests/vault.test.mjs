@@ -224,6 +224,7 @@ await guard('vault', async () => {
   check('a label that is too long is refused as a name problem, not as a corrupt file', V.parseOtpauth('otpauth://totp/' + 'x'.repeat(81) + '?secret=' + SEED10).error === 'nameInvalid');
   check('a label with a line break or a direction mark is refused as such', V.parseOtpauth('otpauth://totp/a%0Ab?secret=' + SEED10).error === 'nameHasControlChars'
     && V.parseOtpauth('otpauth://totp/%E2%80%AEevil?secret=' + SEED10).error === 'nameHasControlChars');
+  check('an issuer derived from the label is held to the issuer rule', V.parseOtpauth('otpauth://totp/' + 'y'.repeat(65) + ':bob?secret=' + SEED10).error === 'nameInvalid');
   check('an issuer parameter is held to the same rules', V.parseOtpauth('otpauth://totp/x?secret=' + SEED10 + '&issuer=' + 'y'.repeat(65)).error === 'nameInvalid'
     && V.parseOtpauth('otpauth://totp/x?secret=' + SEED10 + '&issuer=a%09b').error === 'nameHasControlChars');
 
@@ -283,7 +284,7 @@ await guard('vault', async () => {
   }
 
   // ---- names: no line breaks, no control characters, no marks that change the writing direction
-  for (const [field, bad] of [['name', 'GitHub\nalice'], ['name', 'a\u0000b'], ['name', '\u202eevil'], ['name', 'GitHub\u2066alice'],
+  for (const [field, bad] of [['name', 'GitHub\nalice'], ['name', 'a\u0000b'], ['name', '\u202eevil'], ['name', 'GitHub\u2066alice'], ['name', 'Pay\u200bPal'], ['issuer', 'a\u200eb'], ['account', 'a\u061cb'],
     ['issuer', 'Git\u0001Hub'], ['account', 'al\tice'], ['added', '2026\u007f']]) {
     const input = account();
     input[field] = bad;

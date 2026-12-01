@@ -1,6 +1,6 @@
 # Architecture
 
-A short map for anyone who wants to change something. About 2,000 lines of JavaScript in total.
+A short map for anyone who wants to change something. About 2,200 lines of JavaScript in total.
 
 ## Pages
 
@@ -23,10 +23,12 @@ Both pages load these, in this order:
 | `totp.js` | Base32, HOTP and TOTP. HMAC keys are cached per account id | WebCrypto |
 | `vault.js` | The [format](FORMAT.md): validation, key derivation, sealing and opening, parsing `otpauth://` links and the old `accounts.js` | WebCrypto, `totp.js` |
 | `store.js` | Storage, lock state, and the operations that combine them | `vault.js` |
-| `ui.js` | Translations, the `h()` builder for page elements, the clipboard, the master-password rules, labels and icons | `chrome.i18n` |
+| `ui.js` | Translations, the `h()` builder for page elements, the clipboard, the master-password rules, the form that asks for that password, labels and icons | `chrome.i18n` |
+| `page.js` | What both pages do alike: reading storage on `boot()`, locking, following a lock or a policy change made in the other page, the idle check, the shortcut, the page's language. A page is created with its three views and gets the page's state back | `store.js`, `ui.js` |
 
 `vault.js` and `totp.js` do not touch the page or Chrome's APIs, so the Node test suites can load
-them directly.
+them directly. `page.js` is the reason the locking logic exists once: it was written in both pages
+at first, and the two copies drifted.
 
 ## Data
 
@@ -45,7 +47,7 @@ reloaded, updated or disabled:
 | `key` | the 32-byte key, base64. Chrome's session area holds only serialisable values, so this is the key itself, not a `CryptoKey` object |
 | `stamp` | `salt|iterations` of the vault the key belongs to. Changes when the password changes |
 | `active` | when the user was last active, for the idle policy |
-| `locked` | when the vault was last locked. Written at every lock, so that a page gets an event even when there was no key to remove |
+| `locked` | a fresh random value at every lock, so that a page gets an event even when there was no key to remove |
 
 Outside an extension, for instance when a page is opened as a plain file in the tests, both areas
 are maps in memory.

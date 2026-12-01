@@ -70,7 +70,6 @@
   "backupHint": { "message": "You have several accounts now. Export an encrypted backup." },
   "backupNow": { "message": "Back up" },
   "dismiss": { "message": "Don't remind me" },
-  "clockTitle": { "message": "Seconds left in the 30-second cycle" },
 
   "back": { "message": "Back" },
   "nameLabel": { "message": "Name" },
@@ -159,5 +158,7 @@
   "nameHasControlChars": { "message": "The name must not contain line breaks or control characters." },
   "resetTypePrompt": { "message": "Type DELETE to confirm" },
   "resetWord": { "message": "DELETE" },
-  "vaultChangedElsewhere": { "message": "The accounts were changed in another window meanwhile. Check the list, then try again." }
+  "vaultChangedElsewhere": { "message": "The accounts were changed in another window meanwhile. Check the list, then try again." },
+  "tooManyAccounts": { "message": "The list holds at most $1 accounts." },
+  "passwordUnusualMarks": { "message": "It holds a character from a Unicode block that is still being filled in. Use ordinary letters." }
 }
