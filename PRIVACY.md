@@ -1,7 +1,7 @@
 # Privacy policy
 
 *Applies to Offline Authenticator, the browser extension in this repository. Last changed on
-2026-12-01. [中文版](PRIVACY.zh-CN.md)*
+2026-12-02. [中文版](PRIVACY.zh-CN.md)*
 
 ## The short version
 
@@ -10,8 +10,9 @@ from it. Your data stays on your device, encrypted.
 
 ## What the extension stores
 
-- The secret keys (the seeds) of your authenticator accounts and the names you give them, encrypted
-  with your master password, in the extension's local storage on your device.
+- The secret keys (the seeds) of your authenticator accounts and the names you give them, encrypted,
+  in the extension's local storage on your device. The key comes from your master password if you
+  set one, otherwise from a random secret the extension keeps in the same storage.
 - Your settings: the lock policy, and whether you have exported a backup.
 - While the vault is unlocked, the key that decrypts it, in the browser's memory only. It is gone
   when the browser exits or the extension is reloaded, disabled or updated.
@@ -35,8 +36,8 @@ any website.
 
 ## Exports
 
-When you export a backup, a file encrypted with your master password is saved to your downloads
-folder. It is yours: the extension has no say in where it goes after that. The file contains every
+When you export a backup, a file encrypted with a password (the master password, or one you choose
+for the file) is saved to your downloads folder. It is yours: the extension has no say in where it goes after that. The file contains every
 secret key, so keep it as carefully as the extension itself.
 
 ## Uninstalling

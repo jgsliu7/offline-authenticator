@@ -304,6 +304,79 @@ await guard('vault', async () => {
       }
     })();
     check('a write made by another page during the derivation is not written over', during === S.CHANGED_MESSAGE && (await V.open(key, await S.getVault())).payload.accounts.length === 2);
+    // Without a master password: the secret and the vault it opens arrive together, and leave together.
+    check('before any of this there is no secret beside the vault', (await S.getDeviceSecret()) === null);
+    const made = await S.createDeviceVault([alice, carol], await S.getVault());
+    const secret = await S.getDeviceSecret();
+    check('creating a vault without a master password writes the secret beside it, and both in one write',
+      typeof secret === 'string' && secret.length === 44 && (await V.open(made.key, await S.getVault())).payload.accounts.length === 2
+      && S.wasWrittenHere(await S.getVault()));
+    check('the key is kept in the session, marked as coming from the secret',
+      (await S.unlockSource(await S.getVault())) === 'device' && Buffer.from(await S.peekUnlockedKey(await S.getVault(), { lockPolicy: 'untilExit' })).equals(Buffer.from(made.key)));
+    check('the page opens it again with the secret, with no password',
+      Buffer.from((await S.unlockWithDevice(await S.getVault())).key).equals(Buffer.from(made.key)));
+    check('a password does not open it, and the master-password source is not claimed',
+      (await S.unlock(VECTOR_PASSWORD, await S.getVault()).then(() => 'opened', (e) => e.code)) === 'BAD_PASSWORD');
+    // On the basis of a vault another page has replaced: refused, and no secret is left behind.
+    const basis2 = await S.getVault();
+    const fourth = await S.writeAccounts(made.key, basis2, [alice]);
+    const refusedDevice = await S.createDeviceVault([bob], basis2).then(() => null, (e) => e.message);
+    check('a refused write leaves no secret that opens nothing', refusedDevice === S.CHANGED_MESSAGE && (await S.getDeviceSecret()) === secret && (await S.getVault()).data === fourth.data);
+    // Setting a master password: the vault first, then the secret goes.
+    const withPassword = await S.createVault(VECTOR_PASSWORD, [alice, bob], fourth);
+    await S.forgetDeviceSecret();
+    check('with a master password the key is kept as coming from the password, and the secret is gone',
+      (await S.unlockSource(await S.getVault())) === 'password' && (await S.getDeviceSecret()) === null
+      && (await V.open(withPassword.key, await S.getVault())).payload.accounts.length === 2);
+    check('a leftover secret beside a password-protected vault does not open it, and does not pass for the mode',
+      (await S.unlockWithDevice(await S.getVault())) === null && (await S.unlockSource(await S.getVault())) === 'password');
+
+    // The lock policy is for a key that comes from a master password. The key of a vault without one
+    // is kept under every policy: the stored policy may be left over from a time with a password.
+    await S.createDeviceVault([alice, carol], await S.getVault());
+    const itsVault = await S.getVault();
+    const peekLater = async (envelope, prefs) => {
+      const realNow = Date.now;
+      Date.now = () => realNow() + 16 * 60 * 1000;   // sixteen idle minutes
+      try {
+        return await S.peekUnlockedKey(envelope, prefs);
+      } finally {
+        Date.now = realNow;
+      }
+    };
+    check('without a master password the key is kept after fifteen idle minutes, whatever the stored policy',
+      (await peekLater(itsVault, { lockPolicy: 'idle15' })) !== null && (await peekLater(itsVault, { lockPolicy: 'always' })) !== null);
+    // A password again, and the step that removes the secret never runs, as when the extension is
+    // reloaded in between: the secret is left beside a vault it cannot open.
+    const withPasswordAgain = await S.createVault(VECTOR_PASSWORD, [alice, bob], itsVault);
+    const leftover = await S.getDeviceSecret();
+    check('a secret left beside a password-protected vault, by a change that stopped halfway, opens nothing and is not the mode',
+      typeof leftover === 'string' && (await S.unlockWithDevice(await S.getVault())) === null && (await S.unlockSource(await S.getVault())) === 'password');
+    check('the policy holds for the password\'s key all the same: after fifteen idle minutes it is gone',
+      (await peekLater(await S.getVault(), { lockPolicy: 'idle15' })) === null);
+    await S.afterUnlock(VECTOR_PASSWORD, withPasswordAgain.key, await S.getVault(), (await V.open(withPasswordAgain.key, await S.getVault())).payload);
+    // It is not taken away, not even now that the password has opened the vault: between such a
+    // check and the removal another page may have made a vault without a password again, whose
+    // secret the removal would then take.
+    check('unlocking with the password leaves the leftover secret where it is, and it still decides nothing',
+      (await S.getDeviceSecret()) === leftover && (await S.unlockSource(await S.getVault())) === 'password'
+      && (await S.peekUnlockedKey(await S.getVault(), { lockPolicy: 'untilExit' })) !== null);
+    // The next change of mode replaces it: a vault without a password brings a secret of its own.
+    await S.createDeviceVault([alice], await S.getVault());
+    const newest = await S.getDeviceSecret();
+    check('removing the password again replaces the leftover secret with one that opens the new vault',
+      newest !== leftover && typeof newest === 'string' && (await S.unlockWithDevice(await S.getVault())) !== null
+      && (await S.unlockSource(await S.getVault())) === 'device');
+    // Under the every-time policy nothing that could unlock stays in the session area, the key of
+    // the time without a password included.
+    const beforeThePassword = await S.getVault();
+    await S.setPrefs({ lockPolicy: 'always' });
+    check('without a master password the key is in the session area under the every-time policy as well',
+      (await S.peekUnlockedKey(beforeThePassword, { lockPolicy: 'always' })) !== null);
+    await S.createVault(VECTOR_PASSWORD, [alice, bob], beforeThePassword);
+    check('setting a password under the every-time policy takes the key of the time without one out of the session area',
+      (await S.peekUnlockedKey(beforeThePassword, { lockPolicy: 'untilExit' })) === null);
+    await S.setPrefs({ lockPolicy: 'untilExit' });
   }
 
   // ---- names: no line breaks, no control characters, no marks that change the writing direction

@@ -1,164 +1,458 @@
 {
-  "extName": { "message": "Offline Authenticator" },
-  "extDescription": { "message": "Two-factor codes in your toolbar, encrypted with a master password. Fully offline: no account, nothing leaves your device." },
-  "extShortName": { "message": "Offline Authenticator" },
-
-  "setupTitle": { "message": "Before you start" },
-  "consentBody": { "message": "This extension stores your authenticator secrets and account names on this device, encrypted with a master password." },
-  "consentPoint1": { "message": "Everything stays on this device. The extension cannot connect to the network." },
-  "consentPoint2": { "message": "Nothing leaves this device. No analytics, no tracking, no ads." },
-  "consentPoint3": { "message": "There is no account and no sign-in." },
-  "consentAccept": { "message": "Agree and continue" },
-  "privacyLink": { "message": "Privacy policy" },
-
-  "setupPasswordTitle": { "message": "Choose a master password" },
-  "newPasswordLabel": { "message": "New master password" },
-  "repeatPasswordLabel": { "message": "Repeat it" },
-  "passwordHint": { "message": "At least 8 characters. A long phrase that only you know works best. If you forget it, nothing can recover your accounts without a backup." },
-  "passwordTooShort": { "message": "Use at least 8 characters." },
-  "passwordTooLong": { "message": "Use at most 256 characters." },
-  "passwordTooCommon": { "message": "That password is on lists of common passwords. Choose something else." },
-  "passwordMismatch": { "message": "The two passwords do not match." },
-  "continue": { "message": "Continue" },
-
-  "setupLockTitle": { "message": "When to ask for the password again" },
-  "setupLockIntro": { "message": "After you unlock, the extension can stay unlocked for a while. You can change this later in the settings." },
-  "lockName_untilExit": { "message": "Until the browser exits" },
-  "lockDesc_untilExit": { "message": "Enter it once each time you start the browser. The simplest option. Anyone who can use this browser while it runs can see your codes." },
-  "lockName_idle15": { "message": "After 15 minutes without use" },
-  "lockDesc_idle15": { "message": "Enter it again after a break. A good middle ground." },
-  "lockName_always": { "message": "Every time" },
-  "lockDesc_always": { "message": "The safest, and the most typing." },
-  "finish": { "message": "Finish" },
-  "setupDone": { "message": "Master password set. Add your first account." },
-
-  "unlockTitle": { "message": "Enter your master password" },
-  "masterPasswordLabel": { "message": "Master password" },
-  "unlock": { "message": "Unlock" },
-  "wrongPassword": { "message": "Wrong password." },
-  "resetStart": { "message": "Forgot the master password?" },
-  "resetWarning": { "message": "Resetting deletes every account. Without a backup there is no way to get them back." },
-  "resetConfirm": { "message": "Delete everything and start over" },
-  "resetEverything": { "message": "Delete the vault and start over" },
-
-  "vaultUnsupported": { "message": "This file was not written by this extension, or its version is not supported." },
-  "vaultMalformed": { "message": "This file is not a valid vault." },
-  "vaultDamaged": { "message": "Wrong password, or the file has been altered." },
-  "vaultCorrupt": { "message": "The file was read, but its contents are not valid." },
-  "errorGeneric": { "message": "Something went wrong. Please try again." },
-  "saveFailed": { "message": "Could not save. Please try again." },
-
-  "searchPlaceholder": { "message": "Filter accounts…" },
-  "searchLabel": { "message": "Filter accounts" },
-  "lockNow": { "message": "Lock now" },
-  "manageTitle": { "message": "Backups, import and settings" },
-  "hintClick": { "message": "Click a row to copy. Type to filter." },
-  "noMatch": { "message": "No account matches." },
-  "noAccounts": { "message": "No accounts yet. Click below to add one." },
-  "addAccount": { "message": "Add account" },
-  "editAccount": { "message": "Edit" },
-  "editAccountNamed": { "message": "Edit $1" },
-  "copyCodeFor": { "message": "Copy the code for $1" },
-  "copied": { "message": "Copied $1 for $2" },
-  "copiedShort": { "message": "Copied" },
-  "copyFailed": { "message": "Could not copy. Select the code and copy it yourself." },
-  "codeInvalid": { "message": "Invalid secret" },
-  "undo": { "message": "Undo" },
-  "deletedOne": { "message": "Deleted $1" },
-  "addedOne": { "message": "Added $1" },
-  "renamedOne": { "message": "Renamed to $1" },
-  "backupHint": { "message": "You have several accounts now. Export an encrypted backup." },
-  "backupNow": { "message": "Back up" },
-  "dismiss": { "message": "Don't remind me" },
-
-  "back": { "message": "Back" },
-  "nameLabel": { "message": "Name" },
-  "namePlaceholder": { "message": "For example GitHub:alice" },
-  "secretLabel": { "message": "Secret" },
-  "secretPlaceholder": { "message": "Paste the secret, or a whole otpauth:// link" },
-  "save": { "message": "Save" },
-  "secretMissing": { "message": "Paste a secret." },
-  "secretInvalid": { "message": "That is not a secret: only the letters A to Z and the digits 2 to 7 are allowed." },
-  "secretLength": { "message": "A secret has 16 to 128 characters." },
-  "nameRequired": { "message": "Give the account a name." },
-  "nameInvalid": { "message": "The name must have 1 to 80 characters." },
-  "secretDuplicate": { "message": "That secret is already in the list." },
-
-  "importBadLink": { "message": "This otpauth link is not valid." },
-  "importHotpUnsupported": { "message": "Counter-based codes (hotp) are not supported." },
-  "importBadSecret": { "message": "The secret in this link is not valid." },
-  "importBadAlgorithm": { "message": "The algorithm in this link is not supported." },
-  "importBadParameters": { "message": "The number of digits or the period in this link is not valid." },
-
-  "editTitle": { "message": "Edit account" },
-  "rename": { "message": "Rename" },
-  "secretSection": { "message": "Secret" },
-  "revealIntro": { "message": "A secret does not expire like a code does, so showing it asks for the master password again." },
-  "reveal": { "message": "Show secret" },
-  "verify": { "message": "Confirm" },
-  "copySecret": { "message": "Copy secret" },
-  "copyLink": { "message": "Copy otpauth link" },
-  "deleteAccount": { "message": "Delete account" },
-  "deleteConfirm": { "message": "Click again to really delete" },
-
-  "manageNotSetUpTitle": { "message": "Not set up yet" },
-  "manageNotSetUp": { "message": "Click the extension icon in the toolbar to choose a master password." },
-  "manageLockedTitle": { "message": "Locked" },
-  "manageLockedIntro": { "message": "Enter the master password to continue." },
-
-  "exportSectionTitle": { "message": "Encrypted backup" },
-  "exportSectionIntro": { "message": "A file holding every account, encrypted with your master password. Keep one in a safe place. It is the only way back if this device fails, and the way to move accounts to another computer." },
-  "exportButton": { "message": "Export backup" },
-  "exportConfirm": { "message": "Download the backup" },
-  "exportedOne": { "message": "Accounts exported: $1." },
-
-  "importSectionTitle": { "message": "Import" },
-  "importSectionIntro": { "message": "Add accounts from a backup file, from the accounts.js of an old version, or by pasting otpauth links, one per line. Nothing is sent anywhere." },
-  "importFileLabel": { "message": "Choose a file" },
-  "importPastePlaceholder": { "message": "otpauth://totp/…   one link per line" },
-  "importPasteLabel": { "message": "Paste otpauth links" },
-  "importParseButton": { "message": "Read what I pasted" },
-  "importTooLarge": { "message": "That file is too large (the limit is 4 MB). Choose a smaller file." },
-  "importUnrecognized": { "message": "Could not read this. It is not a backup, an accounts list or otpauth links." },
-  "importBadEntry": { "message": "Entry $1 in the file is not valid." },
-  "importLine": { "message": "line $1" },
-  "importNeedsPassword": { "message": "This is a backup. Enter its password to read it." },
-  "importNothingNew": { "message": "Nothing to add: every account in it is listed already." },
-  "importPreview": { "message": "Accounts to add: $1." },
-  "importPreviewSomeNew": { "message": "Accounts to add: $1. Already listed and skipped: $2." },
-  "importMerge": { "message": "Add to my accounts" },
-  "importMergeDesc": { "message": "Keeps what is listed now." },
-  "importReplace": { "message": "Replace my accounts" },
-  "importReplaceDesc": { "message": "Deletes what is listed now. Asks for the master password." },
-  "importConfirm": { "message": "Import" },
-  "importedOne": { "message": "Accounts imported: $1." },
-
-  "passwordSectionTitle": { "message": "Change master password" },
-  "currentPasswordLabel": { "message": "Current master password" },
-  "passwordChangeButton": { "message": "Change password" },
-  "passwordChanged": { "message": "Master password changed." },
-
-  "lockSectionTitle": { "message": "Automatic lock" },
-  "lockSectionIntro": { "message": "How long the extension stays unlocked after you enter the master password." },
-  "lockSaved": { "message": "Saved." },
-
-  "resetSectionTitle": { "message": "Reset" },
-
-  "aboutTitle": { "message": "About" },
-  "aboutIntro": { "message": "Fully offline, no account, nothing leaves your device. Open source under the Apache License 2.0." },
-  "sourceLink": { "message": "Source code" },
-  "formatLink": { "message": "Backup file format" },
-  "recoverLink": { "message": "Recovery tool, which reads backups without the extension" },
-
-  "copyCodeSpoken": { "message": "$1: $2. Copy the code." },
-  "copyCodeInvalidSpoken": { "message": "$1: the secret is not valid." },
-  "lockChoicesLabel": { "message": "When to ask for the master password" },
-  "importChoicesLabel": { "message": "How to import" },
-  "revealClipboardNote": { "message": "What you copy stays in the clipboard, and may also stay in your system's clipboard history." },
-  "nameHasControlChars": { "message": "The name must not contain line breaks or control characters." },
-  "resetTypePrompt": { "message": "Type DELETE to confirm" },
-  "resetWord": { "message": "DELETE" },
-  "vaultChangedElsewhere": { "message": "The accounts were changed in another window meanwhile. Check the list, then try again." },
-  "tooManyAccounts": { "message": "The list holds at most $1 accounts." },
-  "passwordUnusualMarks": { "message": "The password contains a character from a Unicode block that is still being filled in. Use ordinary letters." }
+  "extName": {
+    "message": "Offline Authenticator"
+  },
+  "extDescription": {
+    "message": "Two-factor codes in your toolbar, protected by your computer's login or a master password. Fully offline, no account."
+  },
+  "extShortName": {
+    "message": "Offline Authenticator"
+  },
+  "setupTitle": {
+    "message": "Before you start"
+  },
+  "consentBody": {
+    "message": "This extension keeps your authenticator secrets and account names on this device, protected by your computer's login. You can add a master password later for more protection."
+  },
+  "consentPoint1": {
+    "message": "Everything stays on this device. The extension cannot connect to the network."
+  },
+  "consentPoint2": {
+    "message": "Nothing leaves this device. No analytics, no tracking, no ads."
+  },
+  "consentPoint3": {
+    "message": "There is no account and no sign-in."
+  },
+  "consentAccept": {
+    "message": "Agree and continue"
+  },
+  "privacyLink": {
+    "message": "Privacy policy"
+  },
+  "newPasswordLabel": {
+    "message": "New master password"
+  },
+  "repeatPasswordLabel": {
+    "message": "Repeat it"
+  },
+  "passwordHint": {
+    "message": "At least 8 characters. A long phrase that only you know works best. If you forget it, nothing can recover your accounts without a backup."
+  },
+  "passwordTooShort": {
+    "message": "Use at least 8 characters."
+  },
+  "passwordTooLong": {
+    "message": "Use at most 256 characters."
+  },
+  "passwordTooCommon": {
+    "message": "That password is on lists of common passwords. Choose something else."
+  },
+  "passwordMismatch": {
+    "message": "The two passwords do not match."
+  },
+  "lockName_untilExit": {
+    "message": "Until the browser exits"
+  },
+  "lockDesc_untilExit": {
+    "message": "Enter it once each time you start the browser. The simplest option. Anyone who can use this browser while it runs can see your codes."
+  },
+  "lockName_idle15": {
+    "message": "After 15 minutes without use"
+  },
+  "lockDesc_idle15": {
+    "message": "Enter it again after a break. A good middle ground."
+  },
+  "lockName_always": {
+    "message": "Every time"
+  },
+  "lockDesc_always": {
+    "message": "The safest, and the most typing."
+  },
+  "setupDone": {
+    "message": "Ready. Add your first account."
+  },
+  "unlockTitle": {
+    "message": "Enter your master password"
+  },
+  "masterPasswordLabel": {
+    "message": "Master password"
+  },
+  "unlock": {
+    "message": "Unlock"
+  },
+  "wrongPassword": {
+    "message": "Wrong password."
+  },
+  "resetStart": {
+    "message": "Forgot the master password?"
+  },
+  "resetWarning": {
+    "message": "Resetting deletes every account. Without a backup there is no way to get them back."
+  },
+  "resetConfirm": {
+    "message": "Delete everything and start over"
+  },
+  "resetEverything": {
+    "message": "Delete the vault and start over"
+  },
+  "vaultUnsupported": {
+    "message": "This file was not written by this extension, or its version is not supported."
+  },
+  "vaultMalformed": {
+    "message": "This file is not a valid vault."
+  },
+  "vaultDamaged": {
+    "message": "Wrong password, or the file has been altered."
+  },
+  "vaultCorrupt": {
+    "message": "The file was read, but its contents are not valid."
+  },
+  "errorGeneric": {
+    "message": "Something went wrong. Please try again."
+  },
+  "saveFailed": {
+    "message": "Could not save. Please try again."
+  },
+  "searchPlaceholder": {
+    "message": "Filter accounts…"
+  },
+  "searchLabel": {
+    "message": "Filter accounts"
+  },
+  "lockNow": {
+    "message": "Lock now"
+  },
+  "manageTitle": {
+    "message": "Backups, import and settings"
+  },
+  "hintClick": {
+    "message": "Click a row to copy. Type to filter."
+  },
+  "noMatch": {
+    "message": "No account matches."
+  },
+  "noAccounts": {
+    "message": "No accounts yet. Click below to add one."
+  },
+  "addAccount": {
+    "message": "Add account"
+  },
+  "editAccount": {
+    "message": "Edit"
+  },
+  "editAccountNamed": {
+    "message": "Edit $1"
+  },
+  "copyCodeFor": {
+    "message": "Copy the code for $1"
+  },
+  "copied": {
+    "message": "Copied $1 for $2"
+  },
+  "copiedShort": {
+    "message": "Copied"
+  },
+  "copyFailed": {
+    "message": "Could not copy. Select the code and copy it yourself."
+  },
+  "codeInvalid": {
+    "message": "Invalid secret"
+  },
+  "undo": {
+    "message": "Undo"
+  },
+  "deletedOne": {
+    "message": "Deleted $1"
+  },
+  "addedOne": {
+    "message": "Added $1"
+  },
+  "renamedOne": {
+    "message": "Renamed to $1"
+  },
+  "backupHint": {
+    "message": "You have several accounts now. Export an encrypted backup."
+  },
+  "backupNow": {
+    "message": "Back up"
+  },
+  "dismiss": {
+    "message": "Don't remind me"
+  },
+  "back": {
+    "message": "Back"
+  },
+  "nameLabel": {
+    "message": "Name"
+  },
+  "namePlaceholder": {
+    "message": "For example GitHub:alice"
+  },
+  "secretLabel": {
+    "message": "Secret"
+  },
+  "secretPlaceholder": {
+    "message": "Paste the secret, or a whole otpauth:// link"
+  },
+  "save": {
+    "message": "Save"
+  },
+  "secretMissing": {
+    "message": "Paste a secret."
+  },
+  "secretInvalid": {
+    "message": "That is not a secret: only the letters A to Z and the digits 2 to 7 are allowed."
+  },
+  "secretLength": {
+    "message": "A secret has 16 to 128 characters."
+  },
+  "nameRequired": {
+    "message": "Give the account a name."
+  },
+  "nameInvalid": {
+    "message": "The name must have 1 to 80 characters."
+  },
+  "secretDuplicate": {
+    "message": "That secret is already in the list."
+  },
+  "importBadLink": {
+    "message": "This otpauth link is not valid."
+  },
+  "importHotpUnsupported": {
+    "message": "Counter-based codes (hotp) are not supported."
+  },
+  "importBadSecret": {
+    "message": "The secret in this link is not valid."
+  },
+  "importBadAlgorithm": {
+    "message": "The algorithm in this link is not supported."
+  },
+  "importBadParameters": {
+    "message": "The number of digits or the period in this link is not valid."
+  },
+  "editTitle": {
+    "message": "Edit account"
+  },
+  "rename": {
+    "message": "Rename"
+  },
+  "secretSection": {
+    "message": "Secret"
+  },
+  "revealIntro": {
+    "message": "A secret does not expire like a code does, so showing it asks for the master password again."
+  },
+  "reveal": {
+    "message": "Show secret"
+  },
+  "verify": {
+    "message": "Confirm"
+  },
+  "copySecret": {
+    "message": "Copy secret"
+  },
+  "copyLink": {
+    "message": "Copy otpauth link"
+  },
+  "deleteAccount": {
+    "message": "Delete account"
+  },
+  "deleteConfirm": {
+    "message": "Click again to really delete"
+  },
+  "manageNotSetUpTitle": {
+    "message": "Not set up yet"
+  },
+  "manageNotSetUp": {
+    "message": "Click the extension icon in the toolbar to set it up."
+  },
+  "manageLockedTitle": {
+    "message": "Locked"
+  },
+  "manageLockedIntro": {
+    "message": "Enter the master password to continue."
+  },
+  "exportSectionTitle": {
+    "message": "Encrypted backup"
+  },
+  "exportSectionIntro": {
+    "message": "A file holding every account, encrypted with your master password. Keep one in a safe place. It is the only way back if this device fails, and the way to move accounts to another computer."
+  },
+  "exportSectionIntroDevice": {
+    "message": "A file holding every account, encrypted with a password you choose for the file. Keep one in a safe place. It is the only way back if this device fails, and the way to move accounts to another computer."
+  },
+  "exportButton": {
+    "message": "Export backup"
+  },
+  "exportConfirm": {
+    "message": "Download the backup"
+  },
+  "exportedOne": {
+    "message": "Accounts exported: $1."
+  },
+  "importSectionTitle": {
+    "message": "Import"
+  },
+  "importSectionIntro": {
+    "message": "Add accounts from a backup file, from the accounts.js of an old version, or by pasting otpauth links, one per line. Nothing is sent anywhere."
+  },
+  "importFileLabel": {
+    "message": "Choose a file"
+  },
+  "importPastePlaceholder": {
+    "message": "otpauth://totp/…   one link per line"
+  },
+  "importPasteLabel": {
+    "message": "Paste otpauth links"
+  },
+  "importParseButton": {
+    "message": "Read what I pasted"
+  },
+  "importTooLarge": {
+    "message": "That file is too large (the limit is 4 MB). Choose a smaller file."
+  },
+  "importUnrecognized": {
+    "message": "Could not read this. It is not a backup, an accounts list or otpauth links."
+  },
+  "importBadEntry": {
+    "message": "Entry $1 in the file is not valid."
+  },
+  "importLine": {
+    "message": "line $1"
+  },
+  "importNeedsPassword": {
+    "message": "This is a backup. Enter its password to read it."
+  },
+  "importNothingNew": {
+    "message": "Nothing to add: every account in it is listed already."
+  },
+  "importPreview": {
+    "message": "Accounts to add: $1."
+  },
+  "importPreviewSomeNew": {
+    "message": "Accounts to add: $1. Already listed and skipped: $2."
+  },
+  "importMerge": {
+    "message": "Add to my accounts"
+  },
+  "importMergeDesc": {
+    "message": "Keeps what is listed now."
+  },
+  "importReplace": {
+    "message": "Replace my accounts"
+  },
+  "importReplaceDesc": {
+    "message": "Deletes what is listed now. Asks for the master password."
+  },
+  "importConfirm": {
+    "message": "Import"
+  },
+  "importedOne": {
+    "message": "Accounts imported: $1."
+  },
+  "passwordSectionTitle": {
+    "message": "Master password"
+  },
+  "currentPasswordLabel": {
+    "message": "Current master password"
+  },
+  "passwordChangeButton": {
+    "message": "Change password"
+  },
+  "passwordChanged": {
+    "message": "Master password changed."
+  },
+  "lockSectionTitle": {
+    "message": "Automatic lock"
+  },
+  "lockSectionIntro": {
+    "message": "How long the extension stays unlocked after you enter the master password."
+  },
+  "lockSaved": {
+    "message": "Saved."
+  },
+  "resetSectionTitle": {
+    "message": "Reset"
+  },
+  "aboutTitle": {
+    "message": "About"
+  },
+  "aboutIntro": {
+    "message": "Fully offline, no account, nothing leaves your device. Open source under the Apache License 2.0."
+  },
+  "sourceLink": {
+    "message": "Source code"
+  },
+  "formatLink": {
+    "message": "Backup file format"
+  },
+  "recoverLink": {
+    "message": "Recovery tool, which reads backups without the extension"
+  },
+  "copyCodeSpoken": {
+    "message": "$1: $2. Copy the code."
+  },
+  "copyCodeInvalidSpoken": {
+    "message": "$1: the secret is not valid."
+  },
+  "lockChoicesLabel": {
+    "message": "When to ask for the master password"
+  },
+  "importChoicesLabel": {
+    "message": "How to import"
+  },
+  "revealClipboardNote": {
+    "message": "What you copy stays in the clipboard, and may also stay in your system's clipboard history."
+  },
+  "nameHasControlChars": {
+    "message": "The name must not contain line breaks or control characters."
+  },
+  "resetTypePrompt": {
+    "message": "Type DELETE to confirm"
+  },
+  "resetWord": {
+    "message": "DELETE"
+  },
+  "vaultChangedElsewhere": {
+    "message": "The accounts were changed in another window meanwhile. Check the list, then try again."
+  },
+  "tooManyAccounts": {
+    "message": "The list holds at most $1 accounts."
+  },
+  "passwordUnusualMarks": {
+    "message": "The password contains a character from a Unicode block that is still being filled in. Use ordinary letters."
+  },
+  "passwordSetIntro": {
+    "message": "Without a master password, your codes are protected by your computer's login only: anyone who can use your browser, or gets a copy of its files, can read them. A master password encrypts the file so that a copy cannot be read without it. Chrome keeps deleted data for a while. So right after you set a password, an older copy of your data may still be readable without it; Chrome drops it on its own. If you forget it, nothing can open the file without a backup."
+  },
+  "passwordSetButton": {
+    "message": "Set password"
+  },
+  "passwordSetDone": {
+    "message": "Master password set. It is asked for from now on."
+  },
+  "passwordModeIntro": {
+    "message": "With a master password, a copy of your browser's files cannot be read without it. Forgetting it means losing your accounts, unless you have a backup."
+  },
+  "passwordRemoveIntro": {
+    "message": "Without the master password, your codes are protected by your computer's login only."
+  },
+  "passwordRemoveButton": {
+    "message": "Remove the master password"
+  },
+  "passwordRemoveDone": {
+    "message": "Master password removed. Your codes are protected by your computer's login only."
+  },
+  "exportBackupPasswordIntro": {
+    "message": "This file holds every secret. Choose a password for it: you will need it to import the file, or to read it with the recovery tool."
+  },
+  "exportBackupPasswordLabel": {
+    "message": "Password for this backup"
+  },
+  "importReplaceDescDevice": {
+    "message": "Deletes what is listed now."
+  },
+  "revealIntroDevice": {
+    "message": "Unlike a code, the secret does not expire."
+  }
 }

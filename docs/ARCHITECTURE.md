@@ -7,7 +7,7 @@ A short map for anyone who wants to change something. About 2,200 lines of JavaS
 | Page | Opened | For |
 | --- | --- | --- |
 | `popup.html` (`popup.js`) | the toolbar icon | everyday use: unlock, copy a code, add or edit an account |
-| `manage.html` (`manage.js`) | in a tab, from the popup's sliders button | backup, import, master password, lock policy, reset |
+| `manage.html` (`manage.js`) | in a tab, from the popup's sliders button | backup, import, the master password (set, change, remove), the lock policy (with a master password), reset |
 
 There is no background worker. Everything happens in a page while it is open, which is why the
 extension needs neither the `alarms` permission nor a service worker. The manage page lives in a tab
@@ -38,6 +38,7 @@ at first, and the two copies drifted.
 | --- | --- |
 | `vault` | the envelope of [FORMAT.md](FORMAT.md): every account, encrypted |
 | `prefs` | `lockPolicy`, plus `backupAt` and `backupHintDismissed` once set |
+| `device` | only without a master password: a random secret, base64, from which the vault's key is derived |
 
 `chrome.storage.session`, in memory only, cleared when the browser exits or the extension is
 reloaded, updated or disabled:
@@ -47,6 +48,7 @@ reloaded, updated or disabled:
 | `key` | the 32-byte key, base64. Chrome's session area holds only serialisable values, so this is the key itself, not a `CryptoKey` object |
 | `stamp` | `salt|iterations` of the vault the key belongs to. Changes when the password changes |
 | `active` | when the user was last active, for the idle policy |
+| `source` | where the key came from: `device` for the secret kept beside the vault, `password` for the master password |
 | `locked` | a fresh random value at every lock, so that a page gets an event even when there was no key to remove |
 
 Outside an extension, for instance when a page is opened as a plain file in the tests, both areas
@@ -56,16 +58,56 @@ are maps in memory.
 
 Every page starts with `boot()`:
 
-1. No vault: the first-run flow.
+1. No vault: the first-run flow, which is one screen.
 2. A key is in the session area, its stamp matches the vault and the lock policy allows it: open
    the vault with it.
-3. Otherwise: ask for the master password.
+3. Otherwise, when there is no master password: derive the key from the secret kept beside the
+   vault, and keep it in the session area.
+4. Otherwise: ask for the master password.
+
+`state.device` says which of the two it is. It follows where the key came from: `MFA_STORE.unlockSource()`
+reads it from the session, and a key the page derives itself comes from the secret when that opens
+the vault. The presence of the secret in storage decides nothing by itself, since it may be a
+leftover of a change under way. Without a master password there is nothing to lock, since nothing
+is known only to the user, and the lock controls are not shown. The first run creates such a vault;
+the manage page turns it into a password-protected one, and back.
+
+The two passages are written so that the secret beside the vault either opens it or is gone.
+Removing the password derives and checks first, then writes the secret and the vault it opens as
+one change, so that a page waking on it sees both or neither, and a refused write leaves no secret
+that opens nothing. Setting a password has to be two changes, the password-protected vault first
+and the secret removed after, because the new vault must be stored before the secret is dropped. The
+second follows the first within milliseconds. In between, another page can write the list, which
+keeps the key, or reset, which removes both. Every change of mode takes a key derivation, hundreds
+of milliseconds, and a form for the vault it changes: one that was started earlier is refused by its
+check against the vault, or else makes a vault of the same kind, and one started later lands after
+the second. A page that wakes between the two asks for the password, which is right.
+
+The extension can also be reloaded between the two, and what is left then is a password-protected
+vault with a secret beside it that opens nothing. It is left where it is, and that is a decision,
+not an oversight. Nothing follows from such a secret: which mode a page is in comes from the session
+(`MFA_STORE.unlockSource()`), and the lock policy is applied to a key that came from a password
+(`MFA_STORE.peekUnlockedKey()`). Taking it away later could not be made safe. Chrome's storage has
+no removal conditioned on a read: between the check and the removal another page may have removed
+the master password again, which writes a vault and its secret as one change, and the removal then
+takes that secret and leaves a vault that nothing opens. So the secret goes with the next change
+of mode, which replaces it, or with a reset. Meanwhile it costs one derivation that comes to
+nothing on a page that opens without a key.
+
+A page does not watch the secret in storage. It is written in the same change as the vault it
+opens, and a secret left behind, or taken away, opens nothing that was not open before, so its
+coming and going call for no rebuild. A page ignores its own writes of the vault.
 
 | Policy | When the key is kept |
 | --- | --- |
 | `untilExit` (default) | in the session area until the browser exits or the extension is reloaded |
 | `idle15` | the same, and only if the user was active in the last 15 minutes. Opening the popup, and any key pressed or click in either page, counts as activity; a page that is open re-checks every 30 seconds |
 | `always` | never in the session area. The page keeps it in a variable for as long as it is open, and asks again next time |
+
+The policies are for a key that came from a master password. The key of a vault without one is kept
+in the session area under every policy, whatever is stored: the store goes by the key's source, not
+by the policy alone. A policy left over from a time with a password is not shown while there is
+none, and takes effect again when a password is set.
 
 Under `always` a page reuses the key it holds when it rebuilds itself; under the other two policies
 it never does, and takes the key from the session area each time. That is what makes a lock reach a
@@ -77,6 +119,9 @@ Unlocking derives the key, opens the vault (which proves the password), and then
 stores the key if the policy allows it and, if the file's iteration count is below the recommended
 one, re-encrypts with the higher count right away. The policy is read again right before the key is
 stored, because it may have been changed in the other page while the key was being derived.
+`createVault()`, which sets or changes a password, keeps the key by the same rule: under `always`
+nothing stays in the session area, so setting a password takes the key of the time without one out
+of memory.
 
 Locking removes the three session values, writes the `locked` stamp and drops the page's copy of the
 key. The other page, if open, notices through `chrome.storage.onChanged` and rebuilds itself in its
@@ -107,6 +152,12 @@ deleting, importing) and `createVault()` (a password change) call it right befor
 the slow part. The popup then reports that the change could not be saved and rebuilds from storage;
 the manage page shows what happened and leaves the list it had, so that importing can be retried.
 
+What remains, at least, is the moment between that read and the write: a few milliseconds, which
+takes two pages writing at once. Two pages writing the list in that moment leave the later one, and
+what the earlier one added is lost. A reset met by a write of the list is undone in a vault with a
+master password; in a vault without one it leaves a list that nothing opens, so the page asks for a
+password and none does. A backup is the way back from each.
+
 ## Rules the code lives by
 
 - Text goes into the page with `textContent` or `createElement`. Never `innerHTML`; the linter
@@ -134,6 +185,14 @@ everywhere, which is what a documented format shared with an independent tool ne
 190 ms on an Apple Silicon Mac; a slow machine stays under a second. The count is stored in every
 file, so it can be raised later without breaking old backups, and the extension upgrades a file it
 meets with a lower count.
+
+**No master password by default.** It is what every authenticator that does not sync does, and
+the first run is one screen instead of three. More to the point, a password that a user does not
+understand is a password they forget, and a forgotten master password loses every account. The
+vault is still sealed, with a key from a random secret kept beside it, so the file on its own is
+noise; the [security policy](../SECURITY.md) says in so many words that this leaves a copied
+profile readable, and names the computer's login as the protection. The master password is offered
+in the manage page, with an explanation of what it adds, for those who want more.
 
 **"Until the browser exits" as the default lock policy.** It is one password per browser session,
 which is what makes the extension pleasant enough to use daily; a password typed many times a day

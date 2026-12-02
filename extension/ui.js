@@ -116,12 +116,13 @@
   // Ctrl+L (Cmd+L on a Mac) locks from any view. Matched by physical key, as browsers match their
   // own shortcuts, so that it works on every keyboard layout. Only without Alt: on Windows and
   // Linux AltGr arrives as Ctrl+Alt, and a Polish keyboard types "ł" with AltGr+L.
-  function lockOnShortcut(lock) {
+  // `applies` says whether there is anything to lock: where there is not, the key is left to the
+  // browser, so that Ctrl+L still focuses the address bar of a manage tab.
+  function lockOnShortcut(lock, applies = () => true) {
     document.addEventListener('keydown', (e) => {
-      if ((e.metaKey || e.ctrlKey) && !e.altKey && (e.code === 'KeyL' || e.key.toLowerCase() === 'l')) {
-        e.preventDefault();
-        lock();
-      }
+      if (!(e.metaKey || e.ctrlKey) || e.altKey || !(e.code === 'KeyL' || e.key.toLowerCase() === 'l') || !applies()) return;
+      e.preventDefault();
+      lock();
     });
   }
 
@@ -184,12 +185,15 @@
   let common = null;
   function isCommonPassword(password) {
     if (!common) common = new Set(String(globalThis.COMMON_PASSWORDS || '').split('\n'));
-    // Compared twice, both lower case and in a normal form: as typed, which catches "12345678"
-    // and "passw0rd", and as its letters only, which makes "Password1!", "password 123" and
-    // full-width letters all the common password "password".
+    // Compared three times, all lower case and in a normal form: as typed, which catches "12345678"
+    // and "passw0rd"; as its letters only, which makes "Password1!", "password 123" and full-width
+    // letters all the common password "password"; and as its letters and digits, which makes
+    // "12345678!" the common password "12345678", its letters being nothing to compare. A common
+    // password with a letter added is on no list, and is not caught.
     const typed = password.normalize('NFKC').toLowerCase();
-    const shape = typed.replace(/\P{L}/gu, '');
-    return common.has(typed) || (shape.length > 0 && common.has(shape));
+    const letters = typed.replace(/\P{L}/gu, '');
+    const characters = typed.replace(/[^\p{L}\p{N}]/gu, '');
+    return common.has(typed) || (letters.length > 0 && common.has(letters)) || (characters.length > 0 && common.has(characters));
   }
 
   const MIN_PASSWORD_LENGTH = 8;

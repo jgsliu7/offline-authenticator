@@ -4,8 +4,8 @@ Status: stable. Implemented by `extension/vault.js`, verified against `tools/rec
 test vectors in this document.
 
 A **vault file** is what the extension stores in `chrome.storage.local` and what it writes when the
-user exports a backup. It contains every account, encrypted with a password the user chooses (the
-master password). Nothing in the file is plaintext: account names and secrets are all inside `data`.
+user exports a backup. It contains every account, encrypted. Nothing in the file is plaintext:
+account names and secrets are all inside `data`.
 
 The goals of this document are precise enough that an independent implementation can read and write
 the format. If you change the format, change this document and the test vectors in the same commit.
@@ -45,7 +45,9 @@ integrity check, so a reader must never act on them.
 
 ## 2. Key derivation
 
-The AES key is 32 bytes derived from the master password:
+The AES key is 32 bytes derived from a secret: the master password, or, for a vault without one,
+the random secret the extension keeps beside it (in `chrome.storage.local` under `device`, as
+base64; the file is the same either way):
 
 - Normalize the password to Unicode **NFC**, then encode it as UTF-8.
 - `key = PBKDF2-HMAC-SHA256(password, salt, iterations, dkLen = 32)`.
@@ -54,7 +56,7 @@ The AES key is 32 bytes derived from the master password:
 
 NFC is defined by the Unicode version the software was built with, and the versions do not all
 agree on characters added in recent years. For every character assigned up to Unicode 15.1 the
-result is the same everywhere. The extension therefore refuses a master password that holds a
+result is the same everywhere. The extension therefore refuses a password that holds a
 character from the block that is still being filled in with combining marks (U+1AB0 to U+1AFF),
 and the recovery tool does the same when it creates a file: such a password could open the vault
 in one piece of software and not in another.

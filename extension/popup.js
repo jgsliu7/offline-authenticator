@@ -16,7 +16,6 @@
   let tickTimer = 0;
   let afterRender = null;            // a status message to show once the list has been rebuilt
   let boot = null;                   // set once the page exists, below
-  let draft = {};                    // answers collected during first-time setup
 
   // ------------------------------------------------------------ small helpers
 
@@ -48,7 +47,7 @@
   // The page's lock state, and how it follows the rest of the extension, live in page.js. This
   // file only says what to show in each of the three states.
   const page = MFA_PAGE.create({
-    setup: () => { rows = []; return showSetup(0); },
+    setup: () => { rows = []; return showSetup(); },
     locked: () => { rows = []; return showLocked(); },
     unlocked: (pending) => showList(pending),
   });
@@ -63,12 +62,10 @@
 
   // ------------------------------------------------------------ first-time setup
 
-  function showSetup(step) {
+  function showSetup() {
     state.key = null;
     state.accounts = [];
-    if (step === 0) return show(consentCard());
-    if (step === 1) return passwordCard();
-    lockCard();
+    show(consentCard());
   }
 
   function consentCard() {
@@ -82,76 +79,30 @@
       h('div', { class: 'row-actions' },
         h('button', {
           type: 'button', class: 'primary', 'data-testid': 'setup-continue',
-          onclick: () => { draft = {}; showSetup(1); },
+          onclick: () => finishSetup(),
         }, t('consentAccept')),
         h('a', { class: 'link', href: UI.LINKS.privacy, target: '_blank', rel: 'noopener' }, t('privacyLink'))));
   }
 
-  function passwordCard() {
-    const first = passwordInput('pw1');
-    const second = passwordInput('pw2');
-    const error = errorBox();
-    const submit = () => {
-      error.textContent = '';
-      const problem = UI.passwordProblem(first.value);
-      if (problem) return showError(error, t(problem), first);
-      if (first.value !== second.value) return showError(error, t('passwordMismatch'), second);
-      draft.password = first.value;
-      first.value = '';
-      second.value = '';
-      showSetup(2);
-    };
-    show(h('form', { class: 'card', onsubmit: (e) => { e.preventDefault(); submit(); } },
-      h('h1', { text: t('setupPasswordTitle') }),
-      field(t('newPasswordLabel'), first),
-      field(t('repeatPasswordLabel'), second),
-      h('p', { class: 'note', text: t('passwordHint') }),
-      error,
-      h('button', { type: 'submit', class: 'primary', 'data-testid': 'setup-continue' }, t('continue'))));
-    first.focus();
-  }
-
-  function lockCard() {
-    const chosen = draft.lockPolicy || MFA_STORE.LOCK_POLICIES[0];
-    const choices = MFA_STORE.LOCK_POLICIES.map((policy) => h('label', { class: 'choice' },
-      h('input', {
-        type: 'radio', name: 'lock', value: policy, 'data-testid': 'lock-' + policy,
-        ...(policy === chosen ? { checked: true } : {}),
-        onchange: () => { draft.lockPolicy = policy; },
-      }),
-      h('span', {}, h('strong', { text: t('lockName_' + policy) }), h('small', { text: t('lockDesc_' + policy) }))));
-    show(h('form', { class: 'card', onsubmit: (e) => { e.preventDefault(); finishSetup(); } },
-      h('h1', { text: t('setupLockTitle') }),
-      h('p', { class: 'note', text: t('setupLockIntro') }),
-      h('div', { class: 'choices', role: 'radiogroup', 'aria-label': t('lockChoicesLabel') }, choices),
-      h('button', { type: 'submit', class: 'primary', 'data-testid': 'setup-finish' }, t('finish'))));
-  }
-
-  // Creates the vault and ends the first-run flow. A second click on Finish while the key is being
-  // derived must not start this again: the first call has taken the answers, so the second one
-  // would write the default policy over the one that was chosen.
+  // Agreeing creates the vault: one without a master password, opened by a random secret that the
+  // extension keeps beside it. A master password can be added later in the manage page. A second
+  // click while the key is being derived must not create a second vault over the first.
   let finishing = false;
   async function finishSetup() {
-    if (finishing || draft.password === undefined) return;   // no answers left: a late repeat submit
+    if (finishing) return;
     finishing = true;
-    const chosen = draft.lockPolicy || MFA_STORE.LOCK_POLICIES[0];
-    const password = draft.password;
+    const button = view.querySelector('[data-testid="setup-continue"]');
+    if (button) button.disabled = true;
     try {
-      const prefs = await MFA_STORE.setPrefs({ lockPolicy: chosen });
-      const { vault, key } = await MFA_STORE.createVault(password, []);
-      state.prefs = prefs;
-      state.vault = vault;
-      state.key = key;
-      state.keyStamp = MFA_STORE.stampOf(vault);
-      draft = {};
+      await MFA_STORE.createDeviceVault([], null);
       afterRender = { text: t('setupDone'), kind: 'ok' };
+      await boot();
     } catch (e) {
       announce(failureMessage(e));
-      finishing = false;
-      return showSetup(2);
+      showSetup();
+    } finally {
+      finishing = false;   // only now is the button gone
     }
-    await boot();
-    finishing = false;   // only now is the form gone
   }
 
   // ------------------------------------------------------------ locked
@@ -185,7 +136,8 @@
     }, '+ ' + t('addAccount'));
 
     show(h('div', { class: 'popup' },
-      h('header', {}, h('h1', { text: t('extShortName') }), h('div', { class: 'tools' }, lockButton(), manageButton())),
+      h('header', {}, h('h1', { text: t('extShortName') }),
+        h('div', { class: 'tools' }, state.device ? null : lockButton(), manageButton())),
       searchEl, list, backupHint(), h('footer', {}, footerText, footerActions)));
 
     rows = state.accounts.map((account) => buildRow(account));
@@ -511,10 +463,20 @@
       await persistAndReload();
     };
 
-    // Showing a secret needs the master password again: codes expire in seconds, a secret does not.
+    // With a master password, showing a secret asks for it again: codes expire in seconds, a secret
+    // does not. Without one there is nothing to ask.
+    const shown = h('div', { class: 'secret', 'data-testid': 'secret-box', hidden: true });
+    const revealSecret = () => {
+      reveal.hidden = true;
+      revealForm.hidden = true;
+      shown.hidden = false;
+      shown.replaceChildren(
+        copyable(account.secret, 'secret-value', t('copySecret')),
+        copyable(UI.otpauthLink(account), 'otpauth', t('copyLink')),
+        h('p', { class: 'note', text: t('revealClipboardNote') }));
+    };
     const revealPassword = passwordInput('reveal-password');   // named by its label
     const revealError = errorBox();
-    const shown = h('div', { class: 'secret', 'data-testid': 'secret-box', hidden: true });
     const revealForm = h('form', {
       class: 'reveal', 'data-testid': 'reveal-form', hidden: true,
       onsubmit: async (e) => {
@@ -522,18 +484,18 @@
         const password = revealPassword.value;
         revealPassword.value = '';
         if (!(await MFA_STORE.verifyPassword(password, state.vault))) return showError(revealError, t('wrongPassword'), revealPassword);
-        revealForm.hidden = true;
-        shown.hidden = false;
-        shown.replaceChildren(
-          copyable(account.secret, 'secret-value', t('copySecret')),
-          copyable(UI.otpauthLink(account), 'otpauth', t('copyLink')),
-          h('p', { class: 'note', text: t('revealClipboardNote') }));
+        revealSecret();
       },
     }, field(t('masterPasswordLabel'), revealPassword), revealError,
     h('button', { type: 'submit', 'data-testid': 'reveal-verify' }, t('verify')));
     const reveal = h('button', {
       type: 'button', class: 'primary', 'data-testid': 'reveal',
-      onclick: () => { reveal.hidden = true; revealForm.hidden = false; revealPassword.focus(); },
+      onclick: () => {
+        if (state.device) return revealSecret();
+        reveal.hidden = true;
+        revealForm.hidden = false;
+        revealPassword.focus();
+      },
     }, t('reveal'));
 
     // A line of text with a button that copies it.
@@ -587,7 +549,7 @@
         field(t('nameLabel'), name), error,
         h('div', { class: 'row-actions' }, h('button', { type: 'submit', class: 'primary', 'data-testid': 'rename' }, t('rename')))),
       h('h2', { text: t('secretSection') }),
-      h('p', { class: 'note', text: t('revealIntro') }),
+      h('p', { class: 'note', text: t(state.device ? 'revealIntroDevice' : 'revealIntro') }),
       reveal, revealForm, shown,
       h('div', { class: 'row-actions top' }, remove)));
     name.focus();
