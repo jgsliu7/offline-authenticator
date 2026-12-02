@@ -163,7 +163,7 @@
     field(t(state.device ? 'exportBackupPasswordLabel' : 'masterPasswordLabel'), password),
     state.device ? field(t('repeatPasswordLabel'), repeat) : null,
     error, confirm);
-    return section(t('exportSectionTitle'), t('exportSectionIntro'), start, form, status.el);
+    return section(t('exportSectionTitle'), t(state.device ? 'exportSectionIntroDevice' : 'exportSectionIntro'), start, form, status.el);
   }
 
   // ------------------------------------------------------------ import

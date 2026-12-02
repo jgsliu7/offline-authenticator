@@ -35,9 +35,11 @@
       // Under the every-time policy the key is kept in this page only, for as long as it is open.
       // Under the other policies the session area is the one place the key lives, so a lock made
       // anywhere, in the other page included, or the idle time running out, is honoured here too.
+      // The store applies the policy to a key that came from a master password, and to no other:
+      // a vault without one has nothing to lock, whatever policy is stored.
       const own = prefs.lockPolicy === 'always' && state.key && state.keyStamp === MFA_STORE.stampOf(vault);
       let key = own ? state.key : null;
-      if (!key) key = await MFA_STORE.unlockedKey(vault, device ? { lockPolicy: 'untilExit' } : prefs);
+      if (!key) key = await MFA_STORE.unlockedKey(vault, prefs);
       // The mode follows where the key came from, not what lies beside the vault: the secret there
       // may be a leftover of a change under way. A key in the session says where it came from.
       let byDevice = false;
@@ -100,6 +102,9 @@
 
     // Rebuilds when another page changed something: the vault, the lock, or the lock policy. The
     // page's own writes are recognised and skipped, because it already follows them up itself.
+    // The secret beside the vault is not watched. It is written in the same change as the vault it
+    // opens, and a secret left behind, or taken away, opens nothing that was not open before: which
+    // of the two it is shows in where the key comes from. So its coming and going call for no rebuild.
     MFA_STORE.onChanged(async (changes, area) => {
       if (area === 'local' && changes[MFA_STORE.KEYS.prefs]) {
         // The lock policy may have been chosen in the other page. Nothing to rebuild for, but the
@@ -109,9 +114,6 @@
       if (area === 'local' && changes[MFA_STORE.KEYS.vault]) {
         if (MFA_STORE.wasWrittenHere(changes[MFA_STORE.KEYS.vault].newValue)) return;
         boot();
-      } else if (area === 'local' && changes[MFA_STORE.KEYS.device]) {
-        if (MFA_STORE.wasDeviceRemovedHere(changes)) return;   // this page's own step in setting a password
-        boot();   // a master password was set or removed in the other page
       } else if (area === 'session' && changes[MFA_STORE.KEYS.locked]) {
         // Locked in another page. Under "always" this page held the only other copy of the key.
         if (MFA_STORE.wasLockedHere(changes)) return;

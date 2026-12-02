@@ -49,7 +49,10 @@ for (const [name, command, description] of chosen) {
     console.log(summary);
   } else {
     failed.push(name);
-    console.log(output.split('\n').slice(-60).join('\n') || `exit code ${done.status} ${done.error || ''}`);
+    // What did not pass, wherever in the run it happened. A tail of the output would hide an early
+    // failure of a long suite behind the lines that came after it.
+    const rest = output.split('\n').filter((line) => !/^PASS {2}/.test(line));
+    console.log(rest.slice(0, 200).join('\n') + (rest.length > 200 ? `\n... ${rest.length - 200} more lines` : '') || `exit code ${done.status} ${done.error || ''}`);
   }
 }
 console.log(`\n${failed.length ? 'FAILED: ' + failed.join(', ') : 'All ' + chosen.length + ' suites passed'}  (${((Date.now() - started) / 1000).toFixed(0)} s)`);

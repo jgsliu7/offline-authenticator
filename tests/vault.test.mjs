@@ -328,10 +328,50 @@ await guard('vault', async () => {
     check('with a master password the key is kept as coming from the password, and the secret is gone',
       (await S.unlockSource(await S.getVault())) === 'password' && (await S.getDeviceSecret()) === null
       && (await V.open(withPassword.key, await S.getVault())).payload.accounts.length === 2);
-    check('this page knows its own removal of the secret', S.wasDeviceRemovedHere({ device: { oldValue: secret, newValue: undefined } })
-      && !S.wasDeviceRemovedHere({ device: { oldValue: 'other', newValue: undefined } }));
     check('a leftover secret beside a password-protected vault does not open it, and does not pass for the mode',
       (await S.unlockWithDevice(await S.getVault())) === null && (await S.unlockSource(await S.getVault())) === 'password');
+
+    // The lock policy is for a key that comes from a master password. The key of a vault without one
+    // is kept under every policy: the stored policy may be left over from a time with a password.
+    await S.createDeviceVault([alice, carol], await S.getVault());
+    const itsVault = await S.getVault();
+    const peekLater = async (envelope, prefs) => {
+      const realNow = Date.now;
+      Date.now = () => realNow() + 16 * 60 * 1000;   // sixteen idle minutes
+      try {
+        return await S.peekUnlockedKey(envelope, prefs);
+      } finally {
+        Date.now = realNow;
+      }
+    };
+    check('without a master password the key is kept after fifteen idle minutes, whatever the stored policy',
+      (await peekLater(itsVault, { lockPolicy: 'idle15' })) !== null && (await peekLater(itsVault, { lockPolicy: 'always' })) !== null);
+    // A password again, and the step that removes the secret never runs, as when the extension is
+    // reloaded in between: the secret is left beside a vault it cannot open.
+    const withPasswordAgain = await S.createVault(VECTOR_PASSWORD, [alice, bob], itsVault);
+    const leftover = await S.getDeviceSecret();
+    check('a secret left beside a password-protected vault, by a change that stopped halfway, opens nothing and is not the mode',
+      typeof leftover === 'string' && (await S.unlockWithDevice(await S.getVault())) === null && (await S.unlockSource(await S.getVault())) === 'password');
+    check('the policy holds for the password\'s key all the same: after fifteen idle minutes it is gone',
+      (await peekLater(await S.getVault(), { lockPolicy: 'idle15' })) === null);
+    await S.afterUnlock(VECTOR_PASSWORD, withPasswordAgain.key, await S.getVault(), (await V.open(withPasswordAgain.key, await S.getVault())).payload);
+    check('unlocking with the password removes the leftover secret', (await S.getDeviceSecret()) === null);
+    // The removal is checked like every write: a secret that has become the secret of a newer vault stays.
+    await S.createDeviceVault([alice], await S.getVault());   // the password removed again: a secret of its own
+    const newest = await S.getDeviceSecret();
+    const refusedRemoval = await S.removeLeftoverSecret(withPasswordAgain.vault).then(() => 'removed', (e) => e.message);
+    check('a removal based on a vault that another page has replaced is refused, and the newer secret stays',
+      refusedRemoval === S.CHANGED_MESSAGE && (await S.getDeviceSecret()) === newest && newest !== leftover);
+    // Under the every-time policy nothing that could unlock stays in the session area, the key of
+    // the time without a password included.
+    const beforeThePassword = await S.getVault();
+    await S.setPrefs({ lockPolicy: 'always' });
+    check('without a master password the key is in the session area under the every-time policy as well',
+      (await S.peekUnlockedKey(beforeThePassword, { lockPolicy: 'always' })) !== null);
+    await S.createVault(VECTOR_PASSWORD, [alice, bob], beforeThePassword);
+    check('setting a password under the every-time policy takes the key of the time without one out of the session area',
+      (await S.peekUnlockedKey(beforeThePassword, { lockPolicy: 'untilExit' })) === null);
+    await S.setPrefs({ lockPolicy: 'untilExit' });
   }
 
   // ---- names: no line breaks, no control characters, no marks that change the writing direction

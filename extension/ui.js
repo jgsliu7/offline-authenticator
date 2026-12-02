@@ -185,12 +185,15 @@
   let common = null;
   function isCommonPassword(password) {
     if (!common) common = new Set(String(globalThis.COMMON_PASSWORDS || '').split('\n'));
-    // Compared twice, both lower case and in a normal form: as typed, which catches "12345678"
-    // and "passw0rd", and as its letters only, which makes "Password1!", "password 123" and
-    // full-width letters all the common password "password".
+    // Compared three times, all lower case and in a normal form: as typed, which catches "12345678"
+    // and "passw0rd"; as its letters only, which makes "Password1!", "password 123" and full-width
+    // letters all the common password "password"; and as its letters and digits, which makes
+    // "12345678!" the common password "12345678", its letters being nothing to compare. A common
+    // password with a letter added is on no list, and is not caught.
     const typed = password.normalize('NFKC').toLowerCase();
-    const shape = typed.replace(/\P{L}/gu, '');
-    return common.has(typed) || (shape.length > 0 && common.has(shape));
+    const letters = typed.replace(/\P{L}/gu, '');
+    const characters = typed.replace(/[^\p{L}\p{N}]/gu, '');
+    return common.has(typed) || (letters.length > 0 && common.has(letters)) || (characters.length > 0 && common.has(characters));
   }
 
   const MIN_PASSWORD_LENGTH = 8;

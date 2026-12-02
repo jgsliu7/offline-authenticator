@@ -6,7 +6,9 @@
 //   chrome.storage.session  in memory only               the derived key, only while unlocked
 //
 // The session area is cleared by Chrome when the browser exits and when the extension is reloaded,
-// updated or disabled. Nothing that could decrypt the vault is ever written to disk.
+// updated or disabled. The derived key and the master password are never written to disk. What is
+// on disk is the vault and, for a user without a master password, the random secret beside it,
+// from which that key is derived.
 //
 // Outside an extension (for example when popup.html is opened as a plain page in tests) both areas
 // are kept in memory instead.
@@ -161,13 +163,18 @@
   }
 
   // The unlocked key, if there is one in memory that the lock policy still allows. Does not count as
-  // activity, so a timer may call it.
+  // activity, so a timer may call it. The policy is for a key that comes from a master password. The
+  // key of a vault without one is kept under every policy, there being nothing to lock; the stored
+  // policy may be left over from a time with a password. Which of the two it is read from the
+  // session, never from the secret beside the vault, which may be a leftover too.
   async function peekUnlockedKey(envelope, prefs) {
     if (!envelope) return null;
     const state = await readSession();
     if (!state.key || state.stamp !== stampOf(envelope)) return null;
-    if (prefs.lockPolicy === 'always') return null;
-    if (prefs.lockPolicy === 'idle15' && Date.now() - state.active > IDLE_MS) return null;
+    if (state.source !== 'device') {
+      if (prefs.lockPolicy === 'always') return null;
+      if (prefs.lockPolicy === 'idle15' && Date.now() - state.active > IDLE_MS) return null;
+    }
     const bytes = MFA_VAULT.fromBase64(state.key);
     return bytes && bytes.length === 32 ? bytes : null;
   }
@@ -199,9 +206,18 @@
     }
   }
 
-  // To call once a secret has unlocked the vault. Remembers the key unless it came from a master
-  // password and the policy is "always" (a vault without one has no policy), and brings
-  // an old iteration count up to the recommended one. Returns the current envelope and key.
+  // Keeps the key of a vault that was just opened or created, as the policy and the key's source
+  // allow. Under "always" nothing stays in the session area, and what was there goes: the key of
+  // a time without a master password, once a password is set. The key of a vault without one is
+  // kept under every policy.
+  async function keepUnlock(keyBytes, envelope, source) {
+    if (source === 'device' || (await getPrefs()).lockPolicy !== 'always') await rememberUnlock(keyBytes, envelope, source);
+    else await forgetUnlock();
+  }
+
+  // To call once a secret has unlocked the vault. Keeps the key as the policy allows, removes
+  // a secret left beside the vault when it was the password that opened it, and brings an old
+  // iteration count up to the recommended one. Returns the current envelope and key.
   async function afterUnlock(password, keyBytes, envelope, payload, source = 'password') {
     // Another page may have changed the vault while this page was deriving the key. Nothing below
     // may then touch storage: the upgrade would write an old list over a new one.
@@ -214,7 +230,8 @@
       await assertCurrent(envelope);   // and again right before the write, after the slow part
       vault = await storeAccounts(key, payload.accounts, salt, MFA_VAULT.RECOMMENDED_ITERATIONS);
     }
-    if (source === 'device' || (await getPrefs()).lockPolicy !== 'always') await rememberUnlock(key, vault, source);
+    if (source === 'password') await removeLeftoverSecret(vault);
+    await keepUnlock(key, vault, source);
     return { vault, key };
   }
 
@@ -236,16 +253,16 @@
   }
 
   // Creates a vault holding `accounts`, encrypted with a master password and a fresh salt, stores it
-  // and returns { vault, key }. Used for first setup (with no accounts) and for a password change.
+  // and returns { vault, key }. Used for setting a master password and for changing it.
   // `expected`, when given, is the vault the accounts were read from: it is checked right before
   // the write, after the slow derivation, so that a change made in another page meanwhile is not
   // written over.
-  async function createVault(password, accounts, expected, source = 'password') {
+  async function createVault(password, accounts, expected) {
     const salt = MFA_VAULT.randomBytes(16);
     const key = await MFA_VAULT.deriveKey(password, salt, MFA_VAULT.RECOMMENDED_ITERATIONS);
     if (expected) await assertCurrent(expected);
     const vault = await storeAccounts(key, accounts, salt, MFA_VAULT.RECOMMENDED_ITERATIONS);
-    if (source === 'device' || (await getPrefs()).lockPolicy !== 'always') await rememberUnlock(key, vault, source);
+    await keepUnlock(key, vault, 'password');
     return { vault, key };
   }
 
@@ -296,16 +313,20 @@
 
   // For a user who sets a master password. The password-protected vault is written before this,
   // so that a secret beside the vault always either opens it or is gone.
-  let lastDeviceRemoval = null;
-
-  async function forgetDeviceSecret() {
-    lastDeviceRemoval = await getDeviceSecret();
-    await local.remove(KEYS.device);
+  function forgetDeviceSecret() {
+    return local.remove(KEYS.device);
   }
 
-  function wasDeviceRemovedHere(changes) {
-    const change = changes[KEYS.device];
-    return !!change && !change.newValue && lastDeviceRemoval !== null && change.oldValue === lastDeviceRemoval;
+  // A secret can be left beside a vault it cannot open: by a change that stopped between its two
+  // steps, or by two pages changing the vault at once. It opens nothing and decides nothing (see
+  // unlockSource and peekUnlockedKey), but it is not to stay: once the master password has opened
+  // the vault, it goes. Checked like every write, because in the meantime the vault may have
+  // become one without a password again, whose secret this then is.
+  async function removeLeftoverSecret(envelope) {
+    if (!(await getDeviceSecret())) return false;
+    await assertCurrent(envelope);
+    await forgetDeviceSecret();
+    return true;
   }
 
   // Reports changes made by other pages of the extension, such as the manage page importing accounts
@@ -327,7 +348,7 @@
     KEYS,
     LOCK_POLICIES,
     CHANGED_MESSAGE,
-    getDeviceSecret, unlockSource, unlockWithDevice, createDeviceVault, forgetDeviceSecret, wasDeviceRemovedHere,
+    getDeviceSecret, unlockSource, unlockWithDevice, createDeviceVault, forgetDeviceSecret, removeLeftoverSecret,
     getPrefs, setPrefs, getVault, setVault, wasWrittenHere, assertCurrent, removeVault, writeAccounts, storeAccounts,
     stampOf, peekUnlockedKey, unlockedKey, rememberUnlock, wasUnlockedHere, wasLockedHere, unlock, verifyPassword, afterUnlock, lock, touch,
     createVault, resetVault, onChanged,

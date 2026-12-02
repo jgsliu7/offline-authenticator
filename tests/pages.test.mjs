@@ -85,6 +85,7 @@ async function unlockWith(page, password) {
 }
 
 let browser;
+let completed = false;   // the suite ran to its end, which the checks after the guard want to know
 const profile = tmpDir('offline-authenticator-pages-');
 const downloads = path.join(profile, '..', 'offline-authenticator-pages-downloads-' + path.basename(profile).slice(-6));
 fs.mkdirSync(downloads, { recursive: true });
@@ -288,7 +289,9 @@ await guard('pages', async () => {
   };
   await refusePassword('short', '至少要 8 个字符。');
   await refusePassword('password1', '这个密码在常见密码表里，换一个吧。');
-  for (const disguised of ['Password1!', 'password123!', 'ＰＡＳＳＷＯＲＤ', ' password ', '12345678', 'passw0rd', 'TrustNo1']) {
+  // The last two are a number with symbols added: its letters are nothing, so it is compared as
+  // its digits too.
+  for (const disguised of ['Password1!', 'password123!', 'ＰＡＳＳＷＯＲＤ', ' password ', '12345678', 'passw0rd', 'TrustNo1', '12345678!', '1234567890!@#$']) {
     await refusePassword(disguised, '这个密码在常见密码表里，换一个吧。');
   }
   await refusePassword('\u{1ab0}' + MASTER, '密码里有 Unicode 中还在扩充的字符区的字符，换用普通的字母吧。');
@@ -502,11 +505,28 @@ await guard('pages', async () => {
   await bare.close();
   await page.close();
 
-  await new Promise((resolve) => setTimeout(resolve, 1500));   // a download lands a moment after the click
-  const leaked = listRealDownloads().filter((name) => OURS.test(name) && !realBefore.has(name));
-  check('no backup was downloaded into the real Downloads folder', leaked.length === 0, leaked);
-  check('the export of this suite landed in the folder of the test browser', fs.readdirSync(downloads).some((name) => OURS.test(name)));
+  // ------------------------------------------------------------------ replacing the list, clicked through to the end
+  // A page can hide the password field and still ask for the password when the button is pressed.
+  const replacer = await openManage(openState);
+  await replacer.type(id('import-text'), 'otpauth://totp/Pasted:dan?secret=MFRGGZDFMZTWQ2LK');
+  await replacer.click(id('import-parse'));
+  await replacer.until(exists(id('import-summary')));
+  await replacer.click(id('import-replace'));
+  await replacer.click(id('import-confirm'));
+  await replacer.until(`${texts(id('status'))}[1] === '已导入 1 个账号。'`);
+  check('without a master password, replacing the list goes through with no password asked',
+    (await replacer.run('(async () => { const vault = await MFA_STORE.getVault(); const key = await MFA_STORE.unlockedKey(vault, await MFA_STORE.getPrefs()); return (await MFA_VAULT.open(key, vault)).payload.accounts.map((a) => a.secret).join(); })()')) === 'MFRGGZDFMZTWQ2LK'
+    && (await replacer.run(hidden(id('import-replace-password')))) === true);
+  await replacer.close();
+  completed = true;
 });
+
+// Outside the guard, so that a harness error in the suite cannot skip them: this is the check for
+// the run that went wrong.
+await new Promise((resolve) => setTimeout(resolve, 1500));   // a download lands a moment after the click
+const leaked = listRealDownloads().filter((name) => OURS.test(name) && !realBefore.has(name));
+check('no backup was downloaded into the real Downloads folder', leaked.length === 0, leaked);
+if (completed) check('the export of this suite landed in the folder of the test browser', fs.readdirSync(downloads).some((name) => OURS.test(name)));
 
 if (browser) {
   await browser.kill();

@@ -20,6 +20,9 @@ const sayIn = (catalog, key, ...subs) => subs.reduce((s, value, index) => s.spli
 let say = () => { throw new Error('say() used before the language was known'); };
 const ROW = id('row');
 const NEW_MASTER = 'another long passphrase 42';
+// What a change that stopped between its two steps leaves beside a password-protected vault: a
+// secret that opens nothing. Made up for the test.
+const LEFTOVER = Buffer.alloc(32, 0x5a).toString('base64');
 
 const work = tmpDir('offline-authenticator-extension-');
 const profile = path.join(work, 'profile');
@@ -170,6 +173,15 @@ await guard('extension', async () => {
   check('and there is nothing to lock: the popup has no lock button', (await popup.run(exists(id('lock')))) === false);
   check('no plaintext secret or account name is anywhere in the browser profile', (await foundOnDisk()).length === 0, await foundOnDisk());
   check('the unlocked key is not written to disk', (await foundOnDisk([session.key])).length === 0);
+
+  // Without a master password there is no password to ask for: the secret shows at once.
+  await popup.click(id('edit'), 0);
+  await popup.until(exists(id('reveal')));
+  await popup.click(id('reveal'));
+  await popup.until(exists(id('secret-value')));
+  check('without a master password, showing a secret asks for nothing', (await popup.run(hidden(id('reveal-form')))) && (await popup.run(text(id('secret-value')))) === SEED10);
+  await popup.click(id('back'));
+  await popup.until(exists(id('search')));
 
   // ------------------------------------------------------------------ copying without a clipboard permission
   await browser.grant('chrome-extension://' + popupId, ['clipboardReadWrite']);   // so that the test can read the clipboard back
@@ -323,6 +335,23 @@ await guard('extension', async () => {
   popup = await browser.open(pageUrl());
   await settled(popup);
   check('a popup opened afterwards has the lock button', (await popup.run(exists(id('lock')))) && (await popup.run(count(ROW))) === 3);
+  // With a master password the secret asks for it again, and a wrong one does not do.
+  const firstSecret = (await storedAccounts(popup, MASTER))[0].secret;
+  await popup.click(id('edit'), 0);
+  await popup.until(exists(id('reveal')));
+  await popup.click(id('reveal'));
+  await popup.until(visible(id('reveal-form')));
+  check('with a master password, showing a secret asks for it first', (await popup.run(exists(id('secret-value')))) === false);
+  await popup.type(id('reveal-password'), 'not the master password');
+  await popup.click(id('reveal-verify'));
+  await popup.until(`${text(id('reveal-form') + ' [role="alert"]')} === ${JSON.stringify(say('wrongPassword'))}`);
+  check('a wrong password does not show it', (await popup.run(exists(id('secret-value')))) === false);
+  await popup.type(id('reveal-password'), MASTER);
+  await popup.click(id('reveal-verify'));
+  await popup.until(exists(id('secret-value')));
+  check('the master password shows it', (await popup.run(text(id('secret-value')))) === firstSecret);
+  await popup.click(id('back'));
+  await popup.until(exists(id('search')));
   await popup.close();
 
   await manage.type(id('current-password'), 'wrong password');
@@ -405,6 +434,19 @@ await guard('extension', async () => {
   await unlockWith(popup, NEW_MASTER);
   await popup.until(exists(ROW));
   check('unlocking counts as activity again', (await popup.run('chrome.storage.session.get("active").then((r) => Date.now() - r.active < 60000)')));
+
+  // A secret left beside a password-protected vault, by a change that stopped between its two
+  // steps, decides nothing: the idle policy still locks, and unlocking with the password removes it.
+  await popup.run(`chrome.storage.local.set({ device: ${JSON.stringify(LEFTOVER)} })`);
+  await popup.run('chrome.storage.session.set({ active: Date.now() - 16 * 60 * 1000 })');
+  await popup.close();
+  popup = await browser.open(pageUrl());
+  await settled(popup);
+  check('a secret left beside a password-protected vault does not keep it unlocked under the idle policy',
+    (await popup.run(exists(id('unlock-input')))) && (await popup.run(count(ROW))) === 0);
+  await unlockWith(popup, NEW_MASTER);
+  await popup.until(exists(ROW));
+  check('and unlocking with the password removes it', (await storedDevice(popup)) === undefined);
   // ------------------------------------------------------------------ a lock reaches every open page
   // Pages are kept open from here on: closing and reopening proves nothing about them.
   manage = await browser.open(manageUrl());
@@ -537,11 +579,41 @@ await guard('extension', async () => {
   await popup.until(exists(id('lock')));
   check('setting a master password in the manage page gives the open popup its lock button', (await popup.run(count(ROW))) === 1);
   check('and the manage page says what was done', (await manage.run(text(id('notice')))) === say('passwordSetDone') && (await manage.run(exists(id('password-remove')))));
+  // The password is removed under the every-time policy, and set again. Without a master password
+  // the key is in the session area whatever the policy says; setting the password must take it out,
+  // or the key of the time without one stays in memory for the rest of the browser session.
+  await manage.click(id('lock-always'));
+  await manage.until(exists(id('unlock-input')));
+  await unlockWith(manage, MASTER);
+  await manage.until(exists(id('password-remove')));
   await manage.type(id('remove-password'), MASTER);
   await manage.click(id('password-remove'));
-  await popup.untilGone(exists(id('lock')));
+  // Under the every-time policy the popup is locked already, so its lock button is no sign of
+  // anything: the manage page says when the removal is done.
+  await manage.until(exists(id('password-set')));
+  await popup.until(exists(ROW));
   check('removing it in the manage page takes the lock button away from the open popup, accounts intact',
-    (await popup.run(count(ROW))) === 1 && (await manage.run(text(id('notice')))) === say('passwordRemoveDone') && (await manage.run(exists(id('password-set')))));
+    (await popup.run(count(ROW))) === 1 && (await manage.run(text(id('notice')))) === say('passwordRemoveDone') && (await manage.run(exists(id('password-set')))),
+    { popup: await popup.run('document.body.innerText.slice(0, 160)'), manage: await manage.run('document.body.innerText.slice(0, 300)'),
+      session: await manage.run('chrome.storage.session.get(null)'), prefs: await manage.run('chrome.storage.local.get("prefs").then((r) => r.prefs)') });
+  check('without a master password the key is in the session area under the every-time policy as well',
+    typeof (await manage.run('chrome.storage.session.get("key").then((r) => r.key)')) === 'string', await manage.run('chrome.storage.session.get(null)'));
+  await manage.type(id('new-password'), MASTER);
+  await manage.type(id('repeat-password'), MASTER);
+  await manage.click(id('password-set'));
+  // Under this policy the page that set the password keeps its key for as long as it is open, as it
+  // does after a password change; a popup opened before asks for the password.
+  await popup.until(exists(id('unlock-input')));
+  await manage.until(exists(id('password-remove')));
+  const leftInSession = await manage.run('chrome.storage.session.get(["key", "stamp", "source"])');
+  check('setting a password under the every-time policy takes the key of the time without one out of the session area',
+    leftInSession.key === undefined && leftInSession.stamp === undefined && leftInSession.source === undefined);
+  // Back to the policy by default and to no password, for the sections that follow.
+  await manage.click(id('lock-untilExit'));
+  await manage.until(`${texts(id('status'))}[3] === ${JSON.stringify(say('lockSaved'))}`);
+  await manage.type(id('remove-password'), MASTER);
+  await manage.click(id('password-remove'));
+  await manage.until(exists(id('password-set')));
   await popup.close();
 
   // ------------------------------------------------------------------ the manage page resets a vault without a master password
@@ -575,13 +647,16 @@ await guard('extension', async () => {
     check('nothing private reached the disk through the upgrade either', (await foundOnDisk()).length === 0);
     await popup.close();
   }
-
-  const leaked = listRealDownloads().filter((name) => OURS.test(name) && !realBefore.has(name));
-  check('no backup was downloaded into the real Downloads folder', leaked.length === 0, leaked);
-  check('no exception was thrown in the extension pages', browser.connection.events.filter((event) => event.method === 'Runtime.exceptionThrown').length === 0,
-    browser.connection.events.filter((event) => event.method === 'Runtime.exceptionThrown').map((event) => (event.params.exceptionDetails.exception || {}).description));
 });
 
-if (browser) await browser.kill();
+// Outside the guard: a harness error in the suite must not skip them. They are what tells a run
+// that went wrong from one that leaked.
+const leaked = listRealDownloads().filter((name) => OURS.test(name) && !realBefore.has(name));
+check('no backup was downloaded into the real Downloads folder', leaked.length === 0, leaked);
+if (browser) {
+  check('no exception was thrown in the extension pages', browser.connection.events.filter((event) => event.method === 'Runtime.exceptionThrown').length === 0,
+    browser.connection.events.filter((event) => event.method === 'Runtime.exceptionThrown').map((event) => (event.params.exceptionDetails.exception || {}).description));
+  await browser.kill();
+}
 fs.rmSync(work, { recursive: true, force: true });
 finish('extension');
