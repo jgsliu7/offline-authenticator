@@ -142,7 +142,7 @@
   // notification as its own.
   let lastUnlock = null;
 
-  function rememberUnlock(keyBytes, envelope, source) {
+  function rememberUnlock(keyBytes, envelope, source = 'password') {
     lastUnlock = { [KEYS.key]: MFA_VAULT.toBase64(keyBytes), [KEYS.stamp]: stampOf(envelope) };
     return session.set({ ...lastUnlock, [KEYS.source]: source, [KEYS.active]: Date.now() });
   }

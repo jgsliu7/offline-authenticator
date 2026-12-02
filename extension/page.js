@@ -38,8 +38,6 @@
       const own = prefs.lockPolicy === 'always' && state.key && state.keyStamp === MFA_STORE.stampOf(vault);
       let key = own ? state.key : null;
       if (!key) key = await MFA_STORE.unlockedKey(vault, device ? { lockPolicy: 'untilExit' } : prefs);
-      // The mode follows the secret, not the way the key was found: a key kept in the session may
-      // have come from the master password or from the secret beside the vault.
       // The mode follows where the key came from, not what lies beside the vault: the secret there
       // may be a leftover of a change under way. A key in the session says where it came from.
       let byDevice = false;

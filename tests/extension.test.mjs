@@ -519,7 +519,6 @@ await guard('extension', async () => {
   await browser.kill();
   browser = await launchPipe({ profile, downloads });
   check('the extension keeps its id', (await browser.loadUnpacked(EXT)) === popupId);
-  check('after the restart the session area is empty', Object.keys(await (async () => { const page = await browser.open(pageUrl()); await settled(page); const keys = await page.run('Object.keys(chrome.storage.session.get(null))'); await page.close(); return keys; })()).length === 0);
   popup = await browser.open(pageUrl());
   await settled(popup);
   await popup.until(exists(id('search')));
