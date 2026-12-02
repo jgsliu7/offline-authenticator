@@ -48,6 +48,7 @@ reloaded, updated or disabled:
 | `key` | the 32-byte key, base64. Chrome's session area holds only serialisable values, so this is the key itself, not a `CryptoKey` object |
 | `stamp` | `salt|iterations` of the vault the key belongs to. Changes when the password changes |
 | `active` | when the user was last active, for the idle policy |
+| `source` | where the key came from: `device` for the secret kept beside the vault, `password` for the master password |
 | `locked` | a fresh random value at every lock, so that a page gets an event even when there was no key to remove |
 
 Outside an extension, for instance when a page is opened as a plain file in the tests, both areas
@@ -64,11 +65,20 @@ Every page starts with `boot()`:
    vault, and keep it in the session area.
 4. Otherwise: ask for the master password.
 
-`state.device` says which of the two it is. It follows the presence of the secret in storage, not
-the way the key was found: a key in the session may have come from either. Without a master
-password there is nothing to lock, since nothing is known only to the user, and the lock controls
-are not shown. The first run creates such a vault; the manage page turns it into a
-password-protected one, and back.
+`state.device` says which of the two it is. It follows where the key came from: `MFA_STORE.unlockSource()`
+reads it from the session, and a key the page derives itself comes from the secret when that opens
+the vault. The presence of the secret in storage decides nothing by itself, since it may be a
+leftover of a change under way. Without a master password there is nothing to lock, since nothing
+is known only to the user, and the lock controls are not shown. The first run creates such a vault;
+the manage page turns it into a password-protected one, and back.
+
+The two passages are written so that the secret beside the vault always either opens it or is gone.
+Setting a password writes the password-protected vault first and removes the secret after, as two
+changes; a page that wakes between them asks for the password, which is right. Removing the
+password derives and checks first, then writes the secret and the vault it opens as one change, so
+that a page waking on it sees both or neither, and a refused write leaves no secret that opens
+nothing. A page ignores its own removal of the secret (`wasDeviceRemovedHere()`), as it ignores its
+own writes of the vault.
 
 | Policy | When the key is kept |
 | --- | --- |

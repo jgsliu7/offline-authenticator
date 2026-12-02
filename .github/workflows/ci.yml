@@ -19,7 +19,11 @@ jobs:
   secrets:
     runs-on: ubuntu-latest
     steps:
+      # The whole history: the scanner walks from the parent of the pushed commit, which a shallow
+      # clone of a pull request does not have.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+        with:
+          fetch-depth: 0
       - uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e  # v3
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
