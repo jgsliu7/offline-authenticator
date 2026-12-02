@@ -423,7 +423,7 @@
     "message": "The password contains a character from a Unicode block that is still being filled in. Use ordinary letters."
   },
   "passwordSetIntro": {
-    "message": "Without a master password, your codes are protected by your computer's login only: anyone who can use your browser, or gets a copy of its files, can read them. A master password encrypts the file so that a copy cannot be read without it. For a while after it is set, the browser may still keep the files of the time before, and those can be read. If you forget it, nothing can open the file without a backup."
+    "message": "Without a master password, your codes are protected by your computer's login only: anyone who can use your browser, or gets a copy of its files, can read them. A master password encrypts the file so that a copy cannot be read without it. Chrome keeps deleted data for a while. So right after you set a password, an older copy of your data may still be readable without it; Chrome drops it on its own. If you forget it, nothing can open the file without a backup."
   },
   "passwordSetButton": {
     "message": "Set password"
@@ -432,7 +432,7 @@
     "message": "Master password set. It is asked for from now on."
   },
   "passwordModeIntro": {
-    "message": "With a master password, a copy of your browser's files cannot be read without it. For a while after the password was set, the browser may still keep the files of the time before, and those can be read. Forgetting it means losing your accounts, unless you have a backup."
+    "message": "With a master password, a copy of your browser's files cannot be read without it. Forgetting it means losing your accounts, unless you have a backup."
   },
   "passwordRemoveIntro": {
     "message": "Without the master password, your codes are protected by your computer's login only."

@@ -185,11 +185,23 @@ await guard('extension', async () => {
 
   // ------------------------------------------------------------------ copying without a clipboard permission
   await browser.grant('chrome-extension://' + popupId, ['clipboardReadWrite']);   // so that the test can read the clipboard back
+  // The code of the row as shown before the click and after it: the click copies what was shown
+  // at that moment, and the period may turn in between. The clipboard is read until it holds one
+  // of the two: it settles a moment after the write, and holds whatever was copied last until then.
+  const shownCode = () => popup.run('document.querySelectorAll("[data-testid=code]")[0].textContent');
+  const before = await shownCode();
   await popup.click(ROW, 0);
   await popup.until(`${text(id('status'))}.startsWith(${JSON.stringify(catalog.copied.message.split('$1')[0].trim())})`);
-  const copied = await popup.run('navigator.clipboard.readText()');
+  let copied = '';
+  let after = before;
+  for (let i = 0; i < 20; i++) {
+    copied = await popup.run('navigator.clipboard.readText()');
+    after = await shownCode();
+    if (copied === before.replace(/ /g, '') || copied === after.replace(/ /g, '')) break;
+    await sleep(100);
+  }
   check('clicking a row copies the code without the clipboardWrite permission', /^\d{6}$/.test(copied)
-    && (await popup.run('document.querySelectorAll("[data-testid=code]")[0].textContent')) === copied.slice(0, 3) + ' ' + copied.slice(3));
+    && (copied === before.replace(/ /g, '') || copied === after.replace(/ /g, '')), { copied, before, after });
 
   // ------------------------------------------------------------------ the buttons that open the manage page
   // They need no "tabs" permission: chrome.tabs.create is open to every extension.
@@ -436,7 +448,8 @@ await guard('extension', async () => {
   check('unlocking counts as activity again', (await popup.run('chrome.storage.session.get("active").then((r) => Date.now() - r.active < 60000)')));
 
   // A secret left beside a password-protected vault, by a change that stopped between its two
-  // steps, decides nothing: the idle policy still locks, and unlocking with the password removes it.
+  // steps, decides nothing: the idle policy still locks, and the password opens the vault as usual.
+  // It is left where it is: taking it away later could remove the secret of a newer vault.
   await popup.run(`chrome.storage.local.set({ device: ${JSON.stringify(LEFTOVER)} })`);
   await popup.run('chrome.storage.session.set({ active: Date.now() - 16 * 60 * 1000 })');
   await popup.close();
@@ -446,7 +459,7 @@ await guard('extension', async () => {
     (await popup.run(exists(id('unlock-input')))) && (await popup.run(count(ROW))) === 0);
   await unlockWith(popup, NEW_MASTER);
   await popup.until(exists(ROW));
-  check('and unlocking with the password removes it', (await storedDevice(popup)) === undefined);
+  check('and the password opens the vault as usual, the secret left where it is', (await popup.run(count(ROW))) === 3 && (await storedDevice(popup)) === LEFTOVER);
   // ------------------------------------------------------------------ a lock reaches every open page
   // Pages are kept open from here on: closing and reopening proves nothing about them.
   manage = await browser.open(manageUrl());

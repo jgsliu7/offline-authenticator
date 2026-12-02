@@ -215,9 +215,8 @@
     else await forgetUnlock();
   }
 
-  // To call once a secret has unlocked the vault. Keeps the key as the policy allows, removes
-  // a secret left beside the vault when it was the password that opened it, and brings an old
-  // iteration count up to the recommended one. Returns the current envelope and key.
+  // To call once a secret has unlocked the vault. Keeps the key as the policy allows, and brings
+  // an old iteration count up to the recommended one. Returns the current envelope and key.
   async function afterUnlock(password, keyBytes, envelope, payload, source = 'password') {
     // Another page may have changed the vault while this page was deriving the key. Nothing below
     // may then touch storage: the upgrade would write an old list over a new one.
@@ -230,7 +229,6 @@
       await assertCurrent(envelope);   // and again right before the write, after the slow part
       vault = await storeAccounts(key, payload.accounts, salt, MFA_VAULT.RECOMMENDED_ITERATIONS);
     }
-    if (source === 'password') await removeLeftoverSecret(vault);
     await keepUnlock(key, vault, source);
     return { vault, key };
   }
@@ -313,20 +311,19 @@
 
   // For a user who sets a master password. The password-protected vault is written before this,
   // so that a secret beside the vault always either opens it or is gone.
+  //
+  // A change that stops between those two steps leaves a secret beside a vault it cannot open. It
+  // is left where it is, on purpose. It opens nothing and decides nothing: which mode a page is in
+  // comes from the session (unlockSource), and the lock policy from the key's source
+  // (peekUnlockedKey). Taking it away later would be the one write here that can do harm. Chrome's
+  // storage has no removal conditioned on a read: between the check and the removal another page
+  // may have removed the master password again, which writes a vault and its secret as one change,
+  // and the removal then takes that secret away and leaves a vault that nothing opens. So it stays
+  // until the mode changes again, which replaces it, or until a reset, which removes it with the
+  // vault. Meanwhile it costs one derivation that comes to nothing on a page that opens without
+  // a key.
   function forgetDeviceSecret() {
     return local.remove(KEYS.device);
-  }
-
-  // A secret can be left beside a vault it cannot open: by a change that stopped between its two
-  // steps, or by two pages changing the vault at once. It opens nothing and decides nothing (see
-  // unlockSource and peekUnlockedKey), but it is not to stay: once the master password has opened
-  // the vault, it goes. Checked like every write, because in the meantime the vault may have
-  // become one without a password again, whose secret this then is.
-  async function removeLeftoverSecret(envelope) {
-    if (!(await getDeviceSecret())) return false;
-    await assertCurrent(envelope);
-    await forgetDeviceSecret();
-    return true;
   }
 
   // Reports changes made by other pages of the extension, such as the manage page importing accounts
@@ -348,7 +345,7 @@
     KEYS,
     LOCK_POLICIES,
     CHANGED_MESSAGE,
-    getDeviceSecret, unlockSource, unlockWithDevice, createDeviceVault, forgetDeviceSecret, removeLeftoverSecret,
+    getDeviceSecret, unlockSource, unlockWithDevice, createDeviceVault, forgetDeviceSecret,
     getPrefs, setPrefs, getVault, setVault, wasWrittenHere, assertCurrent, removeVault, writeAccounts, storeAccounts,
     stampOf, peekUnlockedKey, unlockedKey, rememberUnlock, wasUnlockedHere, wasLockedHere, unlock, verifyPassword, afterUnlock, lock, touch,
     createVault, resetVault, onChanged,

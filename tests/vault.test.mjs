@@ -355,13 +355,18 @@ await guard('vault', async () => {
     check('the policy holds for the password\'s key all the same: after fifteen idle minutes it is gone',
       (await peekLater(await S.getVault(), { lockPolicy: 'idle15' })) === null);
     await S.afterUnlock(VECTOR_PASSWORD, withPasswordAgain.key, await S.getVault(), (await V.open(withPasswordAgain.key, await S.getVault())).payload);
-    check('unlocking with the password removes the leftover secret', (await S.getDeviceSecret()) === null);
-    // The removal is checked like every write: a secret that has become the secret of a newer vault stays.
-    await S.createDeviceVault([alice], await S.getVault());   // the password removed again: a secret of its own
+    // It is not taken away, not even now that the password has opened the vault: between such a
+    // check and the removal another page may have made a vault without a password again, whose
+    // secret the removal would then take.
+    check('unlocking with the password leaves the leftover secret where it is, and it still decides nothing',
+      (await S.getDeviceSecret()) === leftover && (await S.unlockSource(await S.getVault())) === 'password'
+      && (await S.peekUnlockedKey(await S.getVault(), { lockPolicy: 'untilExit' })) !== null);
+    // The next change of mode replaces it: a vault without a password brings a secret of its own.
+    await S.createDeviceVault([alice], await S.getVault());
     const newest = await S.getDeviceSecret();
-    const refusedRemoval = await S.removeLeftoverSecret(withPasswordAgain.vault).then(() => 'removed', (e) => e.message);
-    check('a removal based on a vault that another page has replaced is refused, and the newer secret stays',
-      refusedRemoval === S.CHANGED_MESSAGE && (await S.getDeviceSecret()) === newest && newest !== leftover);
+    check('removing the password again replaces the leftover secret with one that opens the new vault',
+      newest !== leftover && typeof newest === 'string' && (await S.unlockWithDevice(await S.getVault())) !== null
+      && (await S.unlockSource(await S.getVault())) === 'device');
     // Under the every-time policy nothing that could unlock stays in the session area, the key of
     // the time without a password included.
     const beforeThePassword = await S.getVault();

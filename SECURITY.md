@@ -103,9 +103,11 @@ extension is reloaded, updated or disabled, and, with a master password, at ever
   happens is not in the extension's hands. After a password change, the previous ciphertext can
   stay there for a while, and it still opens with the previous password. After a master password is
   set, the vault and the secret from the time without one can stay there for a while, and those can
-  be read without any password; the same holds for what a reset removed. The right-hand column of
-  the table is therefore true of what is stored from then on, not of what the browser has not yet
-  dropped. A backup made before the extension was encrypted keeps whatever it captured.
+  be read without any password. After a password is removed, the previous ciphertext can stay there
+  for a while as well, and still opens with that password. The same holds for what a reset
+  removed. The right-hand column of the table is therefore true of what is stored from then on,
+  not of what the browser has not yet dropped. A backup made before the extension was encrypted
+  keeps whatever it captured.
 - The suites run on every push, on macOS, Linux and Windows, against the Chrome of the GitHub
   Actions runners. Nothing has been tried by hand with a screen reader, in high-contrast mode, in
   Edge or another Chromium browser, or on a slow machine. The code has been read by independent

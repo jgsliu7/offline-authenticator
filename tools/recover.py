@@ -29,8 +29,7 @@ one line is read from standard input.  It is normalized to NFC and encoded as UT
 before use.  Nothing here ever prints the password, the derived key or key bytes.
 ``show`` does every cheap structural check on the file before it asks for the password,
 so a malformed file never costs a PBKDF2 run.  ``create`` does not replace an existing file
-unless ``--force`` is given, and refuses a master password under 8 characters, as the
-extension does.
+unless ``--force`` is given, and refuses a password under 8 characters, as the extension does.
 """
 
 import argparse
@@ -854,7 +853,7 @@ def read_password(from_stdin, confirm=False):
     else:
         _utf8_terminal()
         try:
-            password = getpass.getpass('Master password: ')
+            password = getpass.getpass('Password: ')
             if confirm:
                 again = getpass.getpass('Once more: ')
         except (EOFError, KeyboardInterrupt):
@@ -865,9 +864,9 @@ def read_password(from_stdin, confirm=False):
         if confirm and password != again:
             raise UsageError('The two passwords differ')
     if confirm and len(password) < MIN_PASSWORD_CHARS:
-        raise UsageError(f'The master password must have at least {MIN_PASSWORD_CHARS} characters')
+        raise UsageError(f'The password must have at least {MIN_PASSWORD_CHARS} characters')
     if confirm and _UNSETTLED_MARKS.search(password):
-        raise UsageError('The master password holds a mark from a Unicode block that is still being filled in; '
+        raise UsageError('The password holds a mark from a Unicode block that is still being filled in; '
                          'browsers and this tool may not agree on its normal form. Use ordinary letters.')
     return prepare_password(password)
 

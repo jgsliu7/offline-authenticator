@@ -76,13 +76,23 @@ The two passages are written so that the secret beside the vault either opens it
 Removing the password derives and checks first, then writes the secret and the vault it opens as
 one change, so that a page waking on it sees both or neither, and a refused write leaves no secret
 that opens nothing. Setting a password has to be two changes, the password-protected vault first
-and the secret removed after, because the new vault must be stored before the secret is dropped. A
-page that wakes between the two asks for the password, which is right. The extension can also be
-reloaded between the two, and what is left then is a password-protected vault with a secret beside
-it that opens nothing. Nothing follows from such a secret: which mode a page is in comes from the
-session (`MFA_STORE.unlockSource()`), and the lock policy is applied to a key that came from a
-password (`MFA_STORE.peekUnlockedKey()`). The next unlock with the password removes the secret
-(`MFA_STORE.removeLeftoverSecret()`), checked against the vault like every write.
+and the secret removed after, because the new vault must be stored before the secret is dropped. The
+second follows the first within milliseconds. In between, another page can write the list, which
+keeps the key, or reset, which removes both. Every change of mode takes a key derivation, hundreds
+of milliseconds, and a form for the vault it changes: one that was started earlier is refused by its
+check against the vault, or else makes a vault of the same kind, and one started later lands after
+the second. A page that wakes between the two asks for the password, which is right.
+
+The extension can also be reloaded between the two, and what is left then is a password-protected
+vault with a secret beside it that opens nothing. It is left where it is, and that is a decision,
+not an oversight. Nothing follows from such a secret: which mode a page is in comes from the session
+(`MFA_STORE.unlockSource()`), and the lock policy is applied to a key that came from a password
+(`MFA_STORE.peekUnlockedKey()`). Taking it away later could not be made safe. Chrome's storage has
+no removal conditioned on a read: between the check and the removal another page may have removed
+the master password again, which writes a vault and its secret as one change, and the removal then
+takes that secret and leaves a vault that nothing opens. So the secret goes with the next change
+of mode, which replaces it, or with a reset. Meanwhile it costs one derivation that comes to
+nothing on a page that opens without a key.
 
 A page does not watch the secret in storage. It is written in the same change as the vault it
 opens, and a secret left behind, or taken away, opens nothing that was not open before, so its
@@ -142,10 +152,10 @@ deleting, importing) and `createVault()` (a password change) call it right befor
 the slow part. The popup then reports that the change could not be saved and rebuilds from storage;
 the manage page shows what happened and leaves the list it had, so that importing can be retried.
 
-What remains is the moment between that read and the write, a few milliseconds, which takes two
-pages writing at once. Two pages writing the list in that moment leave the later one, and what the
-earlier one added is lost. A reset met by a write of the list is undone in a vault with a master
-password; in a vault without one it leaves a list that nothing opens, so the page asks for a
+What remains, at least, is the moment between that read and the write: a few milliseconds, which
+takes two pages writing at once. Two pages writing the list in that moment leave the later one, and
+what the earlier one added is lost. A reset met by a write of the list is undone in a vault with a
+master password; in a vault without one it leaves a list that nothing opens, so the page asks for a
 password and none does. A backup is the way back from each.
 
 ## Rules the code lives by
