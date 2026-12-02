@@ -116,12 +116,13 @@
   // Ctrl+L (Cmd+L on a Mac) locks from any view. Matched by physical key, as browsers match their
   // own shortcuts, so that it works on every keyboard layout. Only without Alt: on Windows and
   // Linux AltGr arrives as Ctrl+Alt, and a Polish keyboard types "ł" with AltGr+L.
-  function lockOnShortcut(lock) {
+  // `applies` says whether there is anything to lock: where there is not, the key is left to the
+  // browser, so that Ctrl+L still focuses the address bar of a manage tab.
+  function lockOnShortcut(lock, applies = () => true) {
     document.addEventListener('keydown', (e) => {
-      if ((e.metaKey || e.ctrlKey) && !e.altKey && (e.code === 'KeyL' || e.key.toLowerCase() === 'l')) {
-        e.preventDefault();
-        lock();
-      }
+      if (!(e.metaKey || e.ctrlKey) || e.altKey || !(e.code === 'KeyL' || e.key.toLowerCase() === 'l') || !applies()) return;
+      e.preventDefault();
+      lock();
     });
   }
 

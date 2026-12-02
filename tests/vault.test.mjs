@@ -304,6 +304,34 @@ await guard('vault', async () => {
       }
     })();
     check('a write made by another page during the derivation is not written over', during === S.CHANGED_MESSAGE && (await V.open(key, await S.getVault())).payload.accounts.length === 2);
+    // Without a master password: the secret and the vault it opens arrive together, and leave together.
+    check('before any of this there is no secret beside the vault', (await S.getDeviceSecret()) === null);
+    const made = await S.createDeviceVault([alice, carol], await S.getVault());
+    const secret = await S.getDeviceSecret();
+    check('creating a vault without a master password writes the secret beside it, and both in one write',
+      typeof secret === 'string' && secret.length === 44 && (await V.open(made.key, await S.getVault())).payload.accounts.length === 2
+      && S.wasWrittenHere(await S.getVault()));
+    check('the key is kept in the session, marked as coming from the secret',
+      (await S.unlockSource(await S.getVault())) === 'device' && Buffer.from(await S.peekUnlockedKey(await S.getVault(), { lockPolicy: 'untilExit' })).equals(Buffer.from(made.key)));
+    check('the page opens it again with the secret, with no password',
+      Buffer.from((await S.unlockWithDevice(await S.getVault())).key).equals(Buffer.from(made.key)));
+    check('a password does not open it, and the master-password source is not claimed',
+      (await S.unlock(VECTOR_PASSWORD, await S.getVault()).then(() => 'opened', (e) => e.code)) === 'BAD_PASSWORD');
+    // On the basis of a vault another page has replaced: refused, and no secret is left behind.
+    const basis2 = await S.getVault();
+    const fourth = await S.writeAccounts(made.key, basis2, [alice]);
+    const refusedDevice = await S.createDeviceVault([bob], basis2).then(() => null, (e) => e.message);
+    check('a refused write leaves no secret that opens nothing', refusedDevice === S.CHANGED_MESSAGE && (await S.getDeviceSecret()) === secret && (await S.getVault()).data === fourth.data);
+    // Setting a master password: the vault first, then the secret goes.
+    const withPassword = await S.createVault(VECTOR_PASSWORD, [alice, bob], fourth);
+    await S.forgetDeviceSecret();
+    check('with a master password the key is kept as coming from the password, and the secret is gone',
+      (await S.unlockSource(await S.getVault())) === 'password' && (await S.getDeviceSecret()) === null
+      && (await V.open(withPassword.key, await S.getVault())).payload.accounts.length === 2);
+    check('this page knows its own removal of the secret', S.wasDeviceRemovedHere({ device: { oldValue: secret, newValue: undefined } })
+      && !S.wasDeviceRemovedHere({ device: { oldValue: 'other', newValue: undefined } }));
+    check('a leftover secret beside a password-protected vault does not open it, and does not pass for the mode',
+      (await S.unlockWithDevice(await S.getVault())) === null && (await S.unlockSource(await S.getVault())) === 'password');
   }
 
   // ---- names: no line breaks, no control characters, no marks that change the writing direction

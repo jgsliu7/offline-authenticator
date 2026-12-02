@@ -63,12 +63,27 @@
   // file only says what to show in each of the three states.
   // A write refused because another page changed the vault is followed at once by the rebuild that
   // the other page's write calls for, which would wipe the message. So it travels to the next page.
-  let notice = null;
+  let notice = null;   // { text, kind }
   const noticed = () => {
     const message = notice;
     notice = null;
-    return message ? h('p', { class: 'status-line err', role: 'status', 'data-testid': 'notice', text: message }) : null;
+    return message ? h('p', { class: 'status-line ' + (message.kind || ''), role: 'status', 'data-testid': 'notice', text: message.text }) : null;
   };
+
+  // One submission at a time: the button is disabled while a key is derived, so that a double
+  // click cannot write twice or download twice.
+  function once(button, work) {
+    return async (e) => {
+      e.preventDefault();
+      if (button.disabled) return;
+      button.disabled = true;
+      try {
+        await work();
+      } finally {
+        button.disabled = false;
+      }
+    };
+  }
   const page = MFA_PAGE.create({
     setup: () => render(header(), section(t('manageNotSetUpTitle'), t('manageNotSetUp'))),
     locked: () => render(header(), lockedCard()),
@@ -82,10 +97,10 @@
       h('h1', { text: t('manageTitle') }),
       h('div', { class: 'tools' },
         UI.version() ? h('span', { class: 'version', text: 'v' + UI.version() }) : null,
-        state.device ? null : h('button', {
+        state.key && !state.device ? h('button', {
           type: 'button', class: 'icon', 'data-testid': 'lock', title: t('lockNow'), 'aria-label': t('lockNow'),
           onclick: () => page.lockNow(),
-        }, UI.icon('lock'))));
+        }, UI.icon('lock')) : null));
   }
 
   function lockedCard() {
@@ -106,6 +121,7 @@
       onclick: () => {
         start.hidden = true;
         form.hidden = false;
+        error.textContent = '';   // what went wrong last time is not what is on screen now
         password.focus();
       },
     }, t('exportButton'));
@@ -113,10 +129,11 @@
     // password it is sealed with that, after asking for it again. Without one, the user chooses a
     // password for this file. Either way the file gets a fresh salt, so it is not a copy of what is
     // stored on this device.
+    const confirm = h('button', { type: 'submit', class: 'primary', 'data-testid': 'export-confirm' }, t('exportConfirm'));
     const form = h('form', {
       class: 'stack', hidden: true, 'data-testid': 'export-form',
-      onsubmit: async (e) => {
-        e.preventDefault();
+      onsubmit: once(confirm, async () => {
+        error.textContent = '';
         const given = password.value;
         const again = repeat.value;
         password.value = '';
@@ -141,12 +158,11 @@
         status.set(t('exportedOne', state.accounts.length), 'ok');
         status.focus();
         state.prefs = await MFA_STORE.setPrefs({ backupAt: UI.nowText() });
-      },
+      }),
     }, state.device ? h('p', { class: 'note', text: t('exportBackupPasswordIntro') }) : null,
     field(t(state.device ? 'exportBackupPasswordLabel' : 'masterPasswordLabel'), password),
     state.device ? field(t('repeatPasswordLabel'), repeat) : null,
-    error,
-    h('button', { type: 'submit', class: 'primary', 'data-testid': 'export-confirm' }, t('exportConfirm')));
+    error, confirm);
     return section(t('exportSectionTitle'), t('exportSectionIntro'), start, form, status.el);
   }
 
@@ -316,7 +332,7 @@
               await persist();
             } catch (err) {
               state.accounts = before;   // nothing was stored, so the page goes back to the list it has
-              if (err && err.message === MFA_STORE.CHANGED_MESSAGE) notice = failureMessage(err);
+              if (err && err.message === MFA_STORE.CHANGED_MESSAGE) notice = { text: failureMessage(err), kind: 'err' };
               return showError(box, failureMessage(err));
             }
             review.hidden = true;
@@ -371,11 +387,11 @@
       const next = passwordInput('new-password');
       const repeat = passwordInput('repeat-password');
       const error = errorBox();
+      const setButton = h('button', { type: 'submit', class: 'primary', 'data-testid': 'password-set' }, t('passwordSetButton'));
       return section(t('passwordSectionTitle'), t('passwordSetIntro'),
         h('form', {
           class: 'stack',
-          onsubmit: async (e) => {
-            e.preventDefault();
+          onsubmit: once(setButton, async () => {
             status.set('');
             error.textContent = '';
             const chosen = next.value;
@@ -392,18 +408,18 @@
               state.key = key;
               state.keyStamp = MFA_STORE.stampOf(vault);
               await MFA_STORE.forgetDeviceSecret();
-              notice = t('passwordSetDone');
+              notice = { text: t('passwordSetDone'), kind: 'ok' };
             } catch (err) {
-              notice = failureMessage(err);
+              notice = { text: failureMessage(err), kind: 'err' };
             }
             await boot();   // from now on there are lock controls, and a password to ask for
-          },
+          }),
         },
         field(t('newPasswordLabel'), next),
         field(t('repeatPasswordLabel'), repeat),
         h('p', { class: 'note', text: t('passwordHint') }),
         error,
-        h('button', { type: 'submit', class: 'primary', 'data-testid': 'password-set' }, t('passwordSetButton'))),
+        setButton),
         status.el);
     }
     const current = passwordInput('current-password');
@@ -412,11 +428,12 @@
     const error = errorBox();
     const removePassword = passwordInput('remove-password');
     const removeError = errorBox();
+    const saveButton = h('button', { type: 'submit', class: 'primary', 'data-testid': 'password-save' }, t('passwordChangeButton'));
+    const removeButton = h('button', { type: 'submit', class: 'danger', 'data-testid': 'password-remove' }, t('passwordRemoveButton'));
     return section(t('passwordSectionTitle'), t('passwordModeIntro'),
       h('form', {
         class: 'stack',
-        onsubmit: async (e) => {
-          e.preventDefault();
+        onsubmit: once(saveButton, async () => {
           status.set('');
           error.textContent = '';
           const chosen = next.value;
@@ -439,19 +456,18 @@
           } catch (err) {
             showError(error, failureMessage(err));
           }
-        },
+        }),
       },
       field(t('currentPasswordLabel'), current),
       field(t('newPasswordLabel'), next),
       field(t('repeatPasswordLabel'), repeat),
       h('p', { class: 'note', text: t('passwordHint') }),
       error,
-      h('button', { type: 'submit', class: 'primary', 'data-testid': 'password-save' }, t('passwordChangeButton'))),
+      saveButton),
       // Removing the password asks for it: it is what stands between a stranger and the codes.
       h('form', {
         class: 'stack', 'data-testid': 'password-remove-form',
-        onsubmit: async (e) => {
-          e.preventDefault();
+        onsubmit: once(removeButton, async () => {
           removeError.textContent = '';
           const given = removePassword.value;
           removePassword.value = '';
@@ -461,16 +477,16 @@
             state.vault = made.vault;
             state.key = made.key;
             state.keyStamp = MFA_STORE.stampOf(made.vault);
-            notice = t('passwordRemoveDone');
+            notice = { text: t('passwordRemoveDone'), kind: 'ok' };
           } catch (err) {
-            notice = failureMessage(err);
+            notice = { text: failureMessage(err), kind: 'err' };
           }
           await boot();   // from now on the codes are protected by the computer's login only
-        },
+        }),
       },
       h('p', { class: 'note', text: t('passwordRemoveIntro') }),
       field(t('currentPasswordLabel'), removePassword), removeError,
-      h('button', { type: 'submit', class: 'danger', 'data-testid': 'password-remove' }, t('passwordRemoveButton'))),
+      removeButton),
       status.el);
   }
 

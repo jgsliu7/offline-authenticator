@@ -47,7 +47,7 @@
   // The page's lock state, and how it follows the rest of the extension, live in page.js. This
   // file only says what to show in each of the three states.
   const page = MFA_PAGE.create({
-    setup: () => { rows = []; return showSetup(0); },
+    setup: () => { rows = []; return showSetup(); },
     locked: () => { rows = []; return showLocked(); },
     unlocked: (pending) => showList(pending),
   });
@@ -91,16 +91,18 @@
   async function finishSetup() {
     if (finishing) return;
     finishing = true;
+    const button = view.querySelector('[data-testid="setup-continue"]');
+    if (button) button.disabled = true;
     try {
       await MFA_STORE.createDeviceVault([], null);
       afterRender = { text: t('setupDone'), kind: 'ok' };
+      await boot();
     } catch (e) {
       announce(failureMessage(e));
-      return showSetup();
+      showSetup();
     } finally {
-      finishing = false;
+      finishing = false;   // only now is the button gone
     }
-    await boot();
   }
 
   // ------------------------------------------------------------ locked

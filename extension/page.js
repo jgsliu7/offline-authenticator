@@ -29,7 +29,7 @@
       const device = await MFA_STORE.getDeviceSecret();
       if (current !== generation) return;
       if (!vault) {
-        Object.assign(state, { prefs, vault: null, key: null, accounts: [], device: false });
+        Object.assign(state, { prefs, vault: null, key: null, keyStamp: null, accounts: [], device: false });
         return setup();
       }
       // Under the every-time policy the key is kept in this page only, for as long as it is open.
@@ -40,17 +40,25 @@
       if (!key) key = await MFA_STORE.unlockedKey(vault, device ? { lockPolicy: 'untilExit' } : prefs);
       // The mode follows the secret, not the way the key was found: a key kept in the session may
       // have come from the master password or from the secret beside the vault.
+      // The mode follows where the key came from, not what lies beside the vault: the secret there
+      // may be a leftover of a change under way. A key in the session says where it came from.
       let byDevice = false;
-      if (device) {
-        byDevice = true;
-        if (!key) {
-          const opened = await MFA_STORE.unlockWithDevice(vault);
-          if (opened) {
-            key = opened.key;
-            vault = opened.vault;   // the iteration count may have been brought up to date
-          } else {
-            byDevice = false;   // the secret does not open this vault: a master password is being set
-          }
+      if (key) {
+        byDevice = (await MFA_STORE.unlockSource(vault)) === 'device';
+      } else if (device) {
+        let opened;
+        try {
+          opened = await MFA_STORE.unlockWithDevice(vault);
+        } catch (e) {
+          // Another page changed the vault while the key was being derived. That change is about
+          // to rebuild this page; showing the password form in between would be wrong.
+          if (e && e.message === MFA_STORE.CHANGED_MESSAGE) return;
+          throw e;
+        }
+        if (opened) {
+          key = opened.key;
+          vault = opened.vault;   // the iteration count may have been brought up to date
+          byDevice = true;
         }
       }
       if (current !== generation) return;
@@ -67,7 +75,7 @@
       // accounts it had, which is what a write made in the meantime must be checked against: with a
       // fresh vault beside an empty list, a password change would store the empty list.
       if (!accounts) {
-        Object.assign(state, { prefs, vault, key: null, accounts: [], device: false });
+        Object.assign(state, { prefs, vault, key: null, keyStamp: null, accounts: [], device: false });
         return locked();
       }
       Object.assign(state, { prefs, vault, key, keyStamp: MFA_STORE.stampOf(vault), accounts, device: byDevice });
@@ -104,6 +112,7 @@
         if (MFA_STORE.wasWrittenHere(changes[MFA_STORE.KEYS.vault].newValue)) return;
         boot();
       } else if (area === 'local' && changes[MFA_STORE.KEYS.device]) {
+        if (MFA_STORE.wasDeviceRemovedHere(changes)) return;   // this page's own step in setting a password
         boot();   // a master password was set or removed in the other page
       } else if (area === 'session' && changes[MFA_STORE.KEYS.locked]) {
         // Locked in another page. Under "always" this page held the only other copy of the key.
@@ -129,7 +138,7 @@
     const active = () => { if (state.key) MFA_STORE.touch(); };
     document.addEventListener('keydown', active);
     document.addEventListener('pointerdown', active);
-    MFA_UI.lockOnShortcut(lockNow);
+    MFA_UI.lockOnShortcut(lockNow, () => !state.device);
 
     document.documentElement.lang = MFA_UI.language();
     document.title = MFA_UI.t('extName');

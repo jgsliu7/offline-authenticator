@@ -13,7 +13,7 @@
 (function () {
   'use strict';
 
-  const KEYS = { vault: 'vault', prefs: 'prefs', key: 'key', stamp: 'stamp', active: 'active', locked: 'locked', device: 'device' };
+  const KEYS = { vault: 'vault', prefs: 'prefs', key: 'key', stamp: 'stamp', active: 'active', locked: 'locked', device: 'device', source: 'source' };
   const LOCK_POLICIES = ['untilExit', 'idle15', 'always'];
   const DEFAULT_LOCK_POLICY = 'untilExit';
   const IDLE_MS = 15 * 60 * 1000;
@@ -66,9 +66,9 @@
   // stored. Pages use it to tell their own writes from changes made elsewhere.
   let lastWritten = null;
 
-  async function setVault(envelope) {
+  async function setVault(envelope, extra) {
     lastWritten = envelope;
-    await local.set({ [KEYS.vault]: envelope });
+    await local.set({ [KEYS.vault]: envelope, ...(extra || {}) });
   }
 
   // True when two envelopes are the same file. Chrome hands stored objects back with their keys
@@ -87,9 +87,11 @@
 
   // Encrypts the accounts with `keyBytes`, `salt` and `iterations`, stores the result and returns the
   // new envelope. The IV is fresh every time.
-  async function storeAccounts(keyBytes, accounts, salt, iterations) {
+  // `extra` holds values that must land in the same change as the vault, so that a page waking on
+  // the change sees both or neither.
+  async function storeAccounts(keyBytes, accounts, salt, iterations, extra) {
     const { envelope } = await MFA_VAULT.seal(keyBytes, { accounts }, { salt, iterations });
-    await setVault(envelope);
+    await setVault(envelope, extra);
     return envelope;
   }
 
@@ -117,12 +119,21 @@
   }
 
   async function readSession() {
-    const stored = await session.get([KEYS.key, KEYS.stamp, KEYS.active]);
+    const stored = await session.get([KEYS.key, KEYS.stamp, KEYS.active, KEYS.source]);
     return {
       key: typeof stored[KEYS.key] === 'string' ? stored[KEYS.key] : null,
       stamp: stored[KEYS.stamp] || null,
       active: stored[KEYS.active] || 0,
+      source: stored[KEYS.source] || null,
     };
+  }
+
+  // Where the key in the session came from: 'device' for the secret kept beside the vault,
+  // 'password' for the master password. Null when the session holds no key for this vault. This,
+  // and not the presence of the secret, is what tells the two apart: the secret may be a leftover.
+  async function unlockSource(envelope) {
+    const state = await readSession();
+    return state.key && state.stamp === stampOf(envelope) ? state.source : null;
   }
 
   // Keeps the derived key in memory so the user is not asked again. Never called for the "always"
@@ -131,9 +142,9 @@
   // notification as its own.
   let lastUnlock = null;
 
-  function rememberUnlock(keyBytes, envelope) {
+  function rememberUnlock(keyBytes, envelope, source) {
     lastUnlock = { [KEYS.key]: MFA_VAULT.toBase64(keyBytes), [KEYS.stamp]: stampOf(envelope) };
-    return session.set({ ...lastUnlock, [KEYS.active]: Date.now() });
+    return session.set({ ...lastUnlock, [KEYS.source]: source, [KEYS.active]: Date.now() });
   }
 
   // True when a session change carries the key and stamp this page itself stored.
@@ -142,7 +153,7 @@
   }
 
   function forgetUnlock() {
-    return session.remove([KEYS.key, KEYS.stamp, KEYS.active]);
+    return session.remove([KEYS.key, KEYS.stamp, KEYS.active, KEYS.source]);
   }
 
   function touch() {
@@ -188,10 +199,10 @@
     }
   }
 
-  // To call once a password has unlocked the vault. Remembers the key unless the policy is "always"
-  // (`keepAlways` is for a vault without a master password, where there is no policy), and brings
+  // To call once a secret has unlocked the vault. Remembers the key unless it came from a master
+  // password and the policy is "always" (a vault without one has no policy), and brings
   // an old iteration count up to the recommended one. Returns the current envelope and key.
-  async function afterUnlock(password, keyBytes, envelope, payload, keepAlways = false) {
+  async function afterUnlock(password, keyBytes, envelope, payload, source = 'password') {
     // Another page may have changed the vault while this page was deriving the key. Nothing below
     // may then touch storage: the upgrade would write an old list over a new one.
     await assertCurrent(envelope);
@@ -203,15 +214,8 @@
       await assertCurrent(envelope);   // and again right before the write, after the slow part
       vault = await storeAccounts(key, payload.accounts, salt, MFA_VAULT.RECOMMENDED_ITERATIONS);
     }
-    if (keepAlways) await rememberUnlock(key, vault);
-    else await keepIfAllowed(key, vault);
+    if (source === 'device' || (await getPrefs()).lockPolicy !== 'always') await rememberUnlock(key, vault, source);
     return { vault, key };
-  }
-
-  // The policy is read again here, right before the key is kept: it may have been set to "always"
-  // in another page while this page was deriving the key.
-  async function keepIfAllowed(key, vault) {
-    if ((await getPrefs()).lockPolicy !== 'always') await rememberUnlock(key, vault);
   }
 
   // Under every policy but "always", removing the key tells the other pages through the change
@@ -236,13 +240,12 @@
   // `expected`, when given, is the vault the accounts were read from: it is checked right before
   // the write, after the slow derivation, so that a change made in another page meanwhile is not
   // written over.
-  async function createVault(password, accounts, expected, keepAlways = false) {
+  async function createVault(password, accounts, expected, source = 'password') {
     const salt = MFA_VAULT.randomBytes(16);
     const key = await MFA_VAULT.deriveKey(password, salt, MFA_VAULT.RECOMMENDED_ITERATIONS);
     if (expected) await assertCurrent(expected);
     const vault = await storeAccounts(key, accounts, salt, MFA_VAULT.RECOMMENDED_ITERATIONS);
-    if (keepAlways) await rememberUnlock(key, vault);
-    else await keepIfAllowed(key, vault);
+    if (source === 'device' || (await getPrefs()).lockPolicy !== 'always') await rememberUnlock(key, vault, source);
     return { vault, key };
   }
 
@@ -270,24 +273,39 @@
     if (!secret) return null;
     try {
       const { key, payload } = await unlock(secret, envelope);
-      return await afterUnlock(secret, key, envelope, payload, true);
+      return await afterUnlock(secret, key, envelope, payload, 'device');
     } catch (e) {
-      return null;
+      if (e && e.message === CHANGED_MESSAGE) throw e;   // the vault changed meanwhile: the change brings a new boot
+      return null;   // the secret does not open this vault
     }
   }
 
-  // Creates a vault for a user without a master password. The secret is written first and the vault
-  // it opens after it, so that the two never disagree in the order that would lock the user out:
-  // with a secret that does not open the vault, the page asks for a master password instead.
+  // Creates a vault for a user without a master password. The secret and the vault it opens are
+  // written as one change, and only after the derivation and the check against the vault the
+  // accounts were read from: a page waking on the change sees both or neither, and a refused write
+  // leaves no secret behind that opens nothing.
   async function createDeviceVault(accounts, expected) {
     const secret = MFA_VAULT.toBase64(MFA_VAULT.randomBytes(32));
-    await local.set({ [KEYS.device]: secret });
-    return createVault(secret, accounts, expected, true);
+    const salt = MFA_VAULT.randomBytes(16);
+    const key = await MFA_VAULT.deriveKey(secret, salt, MFA_VAULT.RECOMMENDED_ITERATIONS);
+    if (expected) await assertCurrent(expected);
+    const vault = await storeAccounts(key, accounts, salt, MFA_VAULT.RECOMMENDED_ITERATIONS, { [KEYS.device]: secret });
+    await rememberUnlock(key, vault, 'device');
+    return { vault, key };
   }
 
-  // For a user who sets a master password. The password-protected vault is written before this.
-  function forgetDeviceSecret() {
-    return local.remove(KEYS.device);
+  // For a user who sets a master password. The password-protected vault is written before this,
+  // so that a secret beside the vault always either opens it or is gone.
+  let lastDeviceRemoval = null;
+
+  async function forgetDeviceSecret() {
+    lastDeviceRemoval = await getDeviceSecret();
+    await local.remove(KEYS.device);
+  }
+
+  function wasDeviceRemovedHere(changes) {
+    const change = changes[KEYS.device];
+    return !!change && !change.newValue && lastDeviceRemoval !== null && change.oldValue === lastDeviceRemoval;
   }
 
   // Reports changes made by other pages of the extension, such as the manage page importing accounts
@@ -309,7 +327,7 @@
     KEYS,
     LOCK_POLICIES,
     CHANGED_MESSAGE,
-    getDeviceSecret, unlockWithDevice, createDeviceVault, forgetDeviceSecret,
+    getDeviceSecret, unlockSource, unlockWithDevice, createDeviceVault, forgetDeviceSecret, wasDeviceRemovedHere,
     getPrefs, setPrefs, getVault, setVault, wasWrittenHere, assertCurrent, removeVault, writeAccounts, storeAccounts,
     stampOf, peekUnlockedKey, unlockedKey, rememberUnlock, wasUnlockedHere, wasLockedHere, unlock, verifyPassword, afterUnlock, lock, touch,
     createVault, resetVault, onChanged,
