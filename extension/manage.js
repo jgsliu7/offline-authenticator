@@ -401,7 +401,10 @@
             next.value = '';
             repeat.value = '';
             // The password-protected vault is written first and the secret beside it removed after,
-            // so that the two never disagree in the order that would lock the user out.
+            // so that the two never disagree in the order that would lock the user out. Nothing may
+            // be awaited from one to the other: the removal is safe only because it follows the
+            // write at once, before another page can make a vault that needs the secret
+            // (docs/ARCHITECTURE.md, under Locking). The static suite checks this.
             try {
               const { vault, key } = await MFA_STORE.createVault(chosen, state.accounts, state.vault);
               state.vault = vault;

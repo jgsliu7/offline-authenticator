@@ -124,6 +124,13 @@ await guard('static', async () => {
   const idsInCode = new Set([...scripts, ...pages].flatMap((name) => [...read('extension/' + name).matchAll(/\bid[=:]\s*['"]([\w-]+)['"]/g)].map((match) => match[1])));
   check('every id the stylesheet styles is given to an element by the code', idsInCss.every((name) => idsInCode.has(name)), idsInCss.filter((name) => !idsInCode.has(name)));
 
+  // Setting a master password is two steps, and the second is safe only because it follows the
+  // first at once: in between another page must not get to make a vault that needs the secret
+  // (docs/ARCHITECTURE.md, under Locking).
+  const between = read('extension/manage.js').match(/await MFA_STORE\.createVault\(chosen, state\.accounts, state\.vault\);\n([\s\S]*?)await MFA_STORE\.forgetDeviceSecret\(\);/);
+  check('nothing is awaited between writing the password-protected vault and removing the secret beside it',
+    !!between && !/\bawait\b/.test(between[1]), between ? between[1] : 'the two steps are no longer next to each other');
+
   // ------------------------------------------------------------------ the common-password list
   const listSource = read('extension/common-passwords.js');
   const entries = (listSource.match(/globalThis\.COMMON_PASSWORDS = (".*");\n$/) || [])[1];
