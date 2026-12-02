@@ -109,8 +109,10 @@ The tool needs Python 3.9 or newer and nothing else. It includes its own AES-GCM
 By default the extension protects one thing: the vault file, or a backup file, leaking on its own.
 The rest is protected by your computer's login, as every file in your profile is. A master
 password, if you set one, also protects the copies of your seeds (the secret keys) that sit on disk:
-the browser profile, backups of it, a folder that is copied or sent by mistake. Neither protects
-against someone who can use your browser, or against malware already running as you. See
+the browser profile, backups of it, a folder that is copied or sent by mistake. One exception: for
+some time after the password is set, the browser may still keep the files from the time before it,
+and those can be read. Neither protects against someone who can use your browser, or against
+malware already running as you. See
 [SECURITY.md](SECURITY.md) for the full model, and [PRIVACY.md](PRIVACY.md) for what the extension
 does with your data, which is: keep it on your device.
 

@@ -28,16 +28,19 @@ and it decides what is protected. See [docs/FORMAT.md](docs/FORMAT.md).
 | --- | --- | --- |
 | The key is derived from | a random secret the extension keeps beside the vault, in its own storage | the master password |
 | The vault file on its own | reads as noise | reads as noise |
-| The whole browser profile, its backups, a copied folder | **can be read** | cannot be read without the password |
+| The whole browser profile, its backups, a copied folder | **can be read** | cannot be read without the password, with one exception (see below) |
 | Someone who can use your browser | can see the codes | can see the codes while unlocked |
 | Malware running as you | can read everything | can read everything once unlocked |
 | Losing the secret | nothing to forget; the vault is gone with the profile | a forgotten password means the accounts are lost without a backup |
 
 So the default protects against one thing: the vault file, or a backup file, leaking on its own.
 What protects the whole by default is your computer's login, the same as for every other file in
-your profile. The master password is there for anyone who wants the second column, and the manage
-page says so when it offers it. Backup files are always sealed with a password, the master password
-or one chosen for the file.
+your profile. The master password is there for anyone who wants the right-hand column, and the manage
+page says so when it offers it. That column has one exception: Chrome does not erase what the
+extension removes, so for a while after a master password is set its storage files may still hold
+the vault and the secret from the time before, and those two together can be read without any
+password. See Known limitations. Backup files are always sealed with a password, the master
+password or one chosen for the file.
 
 The key that decrypts the vault lives in Chrome's session storage, which is memory only (or, under
 the strictest lock policy, in the open page alone). It is cleared when the browser exits, when the
@@ -59,8 +62,9 @@ extension is reloaded, updated or disabled, and, with a master password, at ever
   puts a secret on the clipboard.
 - hibernation files and crash dumps, which may contain memory.
 - a weak master password, if you set one. The extension refuses passwords under 8 characters, and those on a list of
-  ten thousand common passwords, also when they are disguised with digits, symbols or full-width
-  letters. It also refuses a password with a mark from a Unicode block that is still being filled
+  ten thousand common passwords, also when digits, symbols or full-width letters are added to them
+  or scattered among their letters. It does not catch everything near the list: a common password
+  with a letter added is another word. It also refuses a password with a mark from a Unicode block that is still being filled
   in: such a password might not normalise the same in every software, and then a backup opens in
   one place and not in another. The real defence is the cost of the key derivation and the strength of your password:
   use a long phrase.
@@ -86,7 +90,8 @@ extension is reloaded, updated or disabled, and, with a master password, at ever
 - When two pages write at once, a write is refused if another page changed the vault in the
   meantime. Nothing is overwritten silently.
 - The tests check that no plaintext secret is ever written to the extension's storage, that a lock
-  made in one page reaches a page that is open (for every lock policy), and that Node's own crypto
+  made in one page reaches a page that is open (for every lock policy), that a backup file is sealed
+  with a password and holds nothing that opens the vault on this device, and that Node's own crypto
   and an independently written Python tool agree with the extension byte for byte.
 
 ## Known limitations
@@ -94,9 +99,13 @@ extension is reloaded, updated or disabled, and, with a master password, at ever
 - PBKDF2 is not memory-hard. Argon2id would resist specialised hardware better, but the browser's
   WebCrypto does not offer it, and using it would mean adding a third-party library. The iteration
   count is five times OWASP's recommendation.
-- A removed value may linger in Chrome's storage files until Chrome compacts them. After a password
-  change, the previous ciphertext can stay there for a while, and it still opens with the previous
-  password. A backup made before the extension was encrypted keeps whatever it captured.
+- A removed value may linger in Chrome's storage files until Chrome compacts them, and when that
+  happens is not in the extension's hands. After a password change, the previous ciphertext can
+  stay there for a while, and it still opens with the previous password. After a master password is
+  set, the vault and the secret from the time without one can stay there for a while, and those can
+  be read without any password; the same holds for what a reset removed. The right-hand column of
+  the table is therefore true of what is stored from then on, not of what the browser has not yet
+  dropped. A backup made before the extension was encrypted keeps whatever it captured.
 - The suites run on every push, on macOS, Linux and Windows, against the Chrome of the GitHub
   Actions runners. Nothing has been tried by hand with a screen reader, in high-contrast mode, in
   Edge or another Chromium browser, or on a slow machine. The code has been read by independent

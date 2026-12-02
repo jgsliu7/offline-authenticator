@@ -154,7 +154,7 @@ CAPTIONS = {
          ['Encrypted backups, import, and settings.', 'One permission. No account. Nothing leaves your device.']),
         ('store-4-password', ['manage-password', 'popup-locked'], 'A master password, if you want one',
          ['Without one, your computer\'s login protects your codes.',
-          'With one, a copy of your browser\'s files cannot be read without it.']),
+          'With one, what the browser stores from then on cannot be read without it.']),
     ],
     'zh': [
         ('store-1-codes', ['popup-list'], '点一下，验证码就复制好了',
@@ -164,7 +164,7 @@ CAPTIONS = {
         ('store-3-backup', ['manage-top', 'manage-import-card'], '备份不依赖扩展也能读',
          ['加密备份、导入和设置。', '只有一个权限，不需要账号，数据不离开设备。']),
         ('store-4-password', ['manage-password', 'popup-locked'], '想要主密码，也可以',
-         ['不设的话，由你电脑的登录保护验证码。', '设了之后，浏览器文件的副本没有密码就读不出来。']),
+         ['不设的话，由你电脑的登录保护验证码。', '设了之后，浏览器此后存下的文件，没有密码就读不出来。']),
     ],
 }
 

@@ -1,7 +1,7 @@
 # Privacy policy
 
 *Applies to Offline Authenticator, the browser extension in this repository. Last changed on
-2026-12-01. [中文版](PRIVACY.zh-CN.md)*
+2026-12-02. [中文版](PRIVACY.zh-CN.md)*
 
 ## The short version
 

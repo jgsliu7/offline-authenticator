@@ -16,7 +16,7 @@ These need the publisher's own Google account, so they cannot be done from the r
 ## Package
 
 Upload the package that the release of the same version built
-(`offline-authenticator-v2.0.0.zip`, with a `.sha256` next to it), not a zip made by hand: the
+(`offline-authenticator-v2.1.0.zip`, with a `.sha256` next to it), not a zip made by hand: the
 release is what the tests ran on. After uploading, the dashboard shows the permissions the package
 asks for. There must be exactly one, `storage`.
 
@@ -41,7 +41,7 @@ the source of the translated texts.
 Offline Authenticator keeps your two-factor codes in the browser toolbar. Click a row, and the code is on your clipboard.
 
 SEALED ON YOUR COMPUTER
-Your secret keys (the seeds) and account names are sealed with AES-256-GCM, and there is no password to set up: the file on its own reads as noise, and your computer's login protects the rest. Want more? A master password is one option away: the key is then derived from it, and a copy of your browser's files cannot be read without it.
+Your secret keys (the seeds) and account names are sealed with AES-256-GCM, and there is no password to set up: the file on its own reads as noise, and your computer's login protects the rest. Want more? A master password is one option away: the key is then derived from it, and, once the browser has dropped the files from before, a copy of your browser's files cannot be read without it.
 
 CANNOT CONNECT TO THE NETWORK
 Not "we do not connect": the extension cannot. Its content security policy allows nothing but its own scripts and styles, and the browser enforces it. There is no account, no sync, no analytics, no telemetry and no advertising.
@@ -65,7 +65,7 @@ FEATURES
 - Built to work with the keyboard and with screen readers.
 
 WHAT IT DOES NOT PROTECT AGAINST
-Someone who can use your browser while the vault is unlocked can see your codes. Lock your screen when you step away, or choose a stricter lock policy. Keeping the second factor in the browser you log in from puts both factors in one place: use a separate device for accounts where that matters.
+Someone who can use your browser can see your codes. Lock your screen when you step away. With a master password, the vault can be locked as well, and you choose when it asks again. Keeping the second factor in the browser you log in from puts both factors in one place: use a separate device for accounts where that matters.
 
 OPEN SOURCE
 About 2,200 lines of plain JavaScript with no dependencies, under the Apache License 2.0. Read the code, the backup format and the security policy: https://github.com/jgsliu7/offline-authenticator
@@ -77,7 +77,7 @@ The Chinese listing:
 离线验证器把动态验证码放在浏览器工具栏里。点一下账号，验证码就复制好了。
 
 在本机加密保存
-密钥和账号名用 AES-256-GCM 加密，不用设密码：单独的文件只是乱码，其余的由你电脑的登录保护。想更稳妥，可以加一个主密码：密钥改由它派生，浏览器文件的副本没有它就读不出来。
+密钥和账号名用 AES-256-GCM 加密，不用设密码：单独的文件只是乱码，其余的由你电脑的登录保护。想更稳妥，可以加一个主密码：密钥改由它派生，等浏览器清掉之前的旧文件后，文件的副本没有它就读不出来。
 
 无法连接网络
 不是「不联网」，而是「连不了」：扩展的内容安全策略禁止一切网络请求，由浏览器强制执行。没有账号，没有同步，没有统计、遥测和广告。
@@ -101,7 +101,7 @@ The Chinese listing:
 - 全部删除要输入一个词确认，不是点两下。
 
 它防不住什么
-保险库解锁时，能用你这个浏览器的人就看得到验证码。离开时请锁屏，或者选更严格的锁定策略。把第二重验证放在登录用的浏览器里，等于两重验证放在一处：在意的账号请用另一台设备。
+能用你这个浏览器的人就看得到验证码。离开时请锁屏。设了主密码的话，还可以锁定保险库，并自己选择什么时候再问密码。把第二重验证放在登录用的浏览器里，等于两重验证放在一处：在意的账号请用另一台设备。
 
 开源
 约两千行纯 JavaScript，零依赖，Apache License 2.0。代码、备份格式和安全说明都可以看：https://github.com/jgsliu7/offline-authenticator

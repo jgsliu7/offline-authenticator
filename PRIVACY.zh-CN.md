@@ -1,6 +1,6 @@
 # 隐私政策
 
-*适用于本仓库中的浏览器扩展「离线验证器」（Offline Authenticator）。最后更新于 2026-12-01。
+*适用于本仓库中的浏览器扩展「离线验证器」（Offline Authenticator）。最后更新于 2026-12-02。
 [English](PRIVACY.md)*
 
 ## 简要说明
