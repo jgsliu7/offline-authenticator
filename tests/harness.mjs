@@ -258,8 +258,10 @@ export async function launch({ profile, width = 400, height = 760, downloads } =
   const chrome = spawn(CHROME, ['--headless=new', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check',
     '--disable-gpu', '--remote-debugging-port=0', `--window-size=${width},${height}`, 'about:blank'], { stdio: ['ignore', 'ignore', 'ignore'] });
   const browser = { chrome, port: 0, profile };
+  // Up to a minute. Two or three seconds are enough on a quiet machine; a runner that is busy at
+  // the moment has taken more than twenty.
   let version = null;
-  for (let i = 0; i < 80 && !version; i++) {
+  for (let i = 0; i < 240 && !version; i++) {
     try {
       browser.port = Number(fs.readFileSync(path.join(profile, 'DevToolsActivePort'), 'utf8').split('\n')[0]) || 0;
       if (browser.port) version = await (await fetch(`http://127.0.0.1:${browser.port}/json/version`)).json();
