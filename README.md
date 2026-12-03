@@ -3,8 +3,10 @@
 
 # Offline Authenticator
 
-Two-factor codes in your browser toolbar, sealed on disk, with no password to set up. Fully
-offline: no account, no sync, no network access, one permission.
+Offline Authenticator is a free, open-source two-factor authenticator (2FA / MFA) for Chrome and
+Edge. It sits in your browser toolbar and shows the same TOTP codes as Google Authenticator does on
+a phone: click an account, and the code is on the clipboard. Sealed on disk, with no password to
+set up. Fully offline: no account, no sync, no network access, one permission.
 
 [中文说明](README.zh-CN.md)
 
