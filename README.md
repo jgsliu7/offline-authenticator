@@ -1,7 +1,7 @@
 [![CI](https://github.com/jgsliu7/offline-authenticator/actions/workflows/ci.yml/badge.svg)](https://github.com/jgsliu7/offline-authenticator/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 
-# Offline Authenticator
+# Offline Authenticator for Google Chrome™
 
 Offline Authenticator is a free, open-source two-factor authenticator (2FA / MFA) for Chrome and
 Edge. It sits in your browser toolbar and shows the same TOTP codes as Google Authenticator does on
@@ -45,7 +45,7 @@ Not published there yet. Until it is, load it unpacked.
 2. Open `chrome://extensions` and switch on **Developer mode**.
 3. Click **Load unpacked** and choose the folder: the one you unzipped the release into, or the
    `extension` folder of a clone.
-4. Pin **Offline Authenticator** to the toolbar with the puzzle-piece menu.
+4. Pin **Offline Authenticator for Google Chrome™** to the toolbar with the puzzle-piece menu.
 
 This works in Chrome, Edge (`edge://extensions`) and other Chromium browsers, and not in Firefox or
 Safari. Developer mode has to stay on; Chrome then reminds you of it at every start, which you can
@@ -159,3 +159,5 @@ Found a security problem? Please report it privately: [SECURITY.md](SECURITY.md)
 [Apache-2.0](LICENSE). The list of common passwords comes from
 [SecLists](https://github.com/danielmiessler/SecLists), see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 The privacy policy also has a [Chinese version](PRIVACY.zh-CN.md).
+
+Google Chrome is a trademark of Google LLC. Use of this trademark is subject to Google Permissions.

@@ -1,7 +1,7 @@
 [![CI](https://github.com/jgsliu7/offline-authenticator/actions/workflows/ci.yml/badge.svg)](https://github.com/jgsliu7/offline-authenticator/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 
-# 离线验证器（Offline Authenticator）
+# 离线验证器（Offline Authenticator for Google Chrome™）
 
 离线验证器是一个免费开源的两步验证码工具，也就是 2FA / MFA 验证器。它和手机上的谷歌验证器（Google Authenticator）算的是同一种动态口令（TOTP），只是装在谷歌浏览器（Chrome）、Edge 这类浏览器的工具栏里，点一下账号，验证码就复制好了。数据加密后存在本机，不联网，不同步，也不用注册账号。装上就能用，不需要先设密码。
 
@@ -30,7 +30,7 @@
 1. 下载[最新版本](../../releases)并解压，或者克隆本仓库。
 2. 打开 `chrome://extensions`，打开右上角的**开发者模式**。
 3. 点**加载已解压的扩展程序**，选解压出来的那个文件夹；如果是克隆的仓库，选 `extension` 文件夹。
-4. 在拼图图标菜单里把**离线验证器**固定到工具栏。
+4. 在拼图图标菜单里把**离线验证器（适用于 Google Chrome™）**固定到工具栏。
 
 Chrome、Edge（`edge://extensions`）和其他 Chromium 内核的浏览器都能用，Firefox 和 Safari 不行。开发者模式要一直开着，Chrome 每次启动都会提醒一次，关掉提醒就行。还有一点要注意：这个文件夹之后不要挪位置。Chrome 是按文件夹的路径来认扩展的，路径变了，它就当成另一个扩展，原来存的数据也看不到了。
 
@@ -106,4 +106,4 @@ CI 在 macOS、Linux、Windows 上跑同样的测试。商店截图由 `tools/co
 
 ## 许可证
 
-[Apache-2.0](LICENSE)。常见口令表来自 [SecLists](https://github.com/danielmiessler/SecLists)，见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。隐私政策有[中文版](PRIVACY.zh-CN.md)。
+[Apache-2.0](LICENSE)。常见口令表来自 [SecLists](https://github.com/danielmiessler/SecLists)，见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。隐私政策有[中文版](PRIVACY.zh-CN.md)。Google Chrome 是 Google LLC 的商标，使用该商标须遵循 Google Permissions（Google 的品牌使用许可规定）。

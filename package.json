@@ -1,6 +1,6 @@
 {
   "name": "offline-authenticator",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "private": true,
   "description": "Two-factor codes in the browser toolbar, encrypted with a master password, fully offline.",
   "license": "Apache-2.0",

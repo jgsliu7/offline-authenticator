@@ -1,9 +1,9 @@
 {
   "extName": {
-    "message": "离线验证器"
+    "message": "离线验证器（适用于 Google Chrome™）"
   },
   "extDescription": {
-    "message": "工具栏里的动态验证码，受电脑登录或主密码保护。完全离线：不需要账号，数据不离开你的设备。"
+    "message": "免费开源的两步验证码工具（2FA / MFA），生成 TOTP 动态口令。加密保存，完全离线，不用账号。"
   },
   "extShortName": {
     "message": "离线验证器"

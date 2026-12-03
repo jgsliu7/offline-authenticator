@@ -3,6 +3,16 @@
 Notable changes to Offline Authenticator. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 the versioning [Semantic Versioning](https://semver.org/).
 
+## [2.2.0] - 2026-12-03
+
+### Changed
+
+- **A name that says the browser it is for.** In the browser and in the Web Store the extension is
+  called *Offline Authenticator for Google Chrome™* now, in Chinese 离线验证器（适用于 Google Chrome™）.
+  The name it shows in its own window, and the icon, stay as they were.
+
+[2.2.0]: https://github.com/jgsliu7/offline-authenticator/releases/tag/v2.2.0
+
 ## [2.1.0] - 2026-12-02
 
 ### Changed
