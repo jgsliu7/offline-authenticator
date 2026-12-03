@@ -225,7 +225,7 @@ await guard('pages', async () => {
   // ------------------------------------------------------------------ the manage page without a master password
   let manage = await openManage(await snapshot(page));
   await manage.until(exists(id('export-start')));
-  check('the manage page sets the language and the title of its document', (await manage.run('document.documentElement.lang + "|" + document.title')) === 'zh-CN|离线验证器');
+  check('the manage page sets the language and the title of its document', (await manage.run('document.documentElement.lang + "|" + document.title')) === 'zh-CN|离线验证器（适用于 Google Chrome™）');
   check('without a master password there is no lock section and no lock button, and a form to set one',
     (await manage.run(count('[data-testid^="lock-"]'))) === 0 && (await hasLockButton(manage)) === false && (await manage.run(exists(id('password-set')))));
   await manage.press('L', 2);   // Ctrl+L

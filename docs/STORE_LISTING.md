@@ -25,12 +25,13 @@ asks for. There must be exactly one, `storage`.
 **Language.** English (default), then add Chinese (Simplified) with `extension/_locales/zh_CN` as
 the source of the translated texts.
 
-**Name.** Taken from the manifest: `Offline Authenticator`, in Chinese `离线验证器`.
+**Name.** Taken from the manifest: `Offline Authenticator for Google Chrome™`, in Chinese
+`离线验证器（适用于 Google Chrome™）`. The store's [branding
+guidelines](https://developer.chrome.com/docs/webstore/branding) allow a Google trademark in a name
+only as a reference of this form, with the ™ symbol, and ask for the attribution that ends both
+descriptions below.
 
-**Short description.** What the store shows under the name, and what its search goes by (132
-characters at most). The 2.1.0 package does not carry these texts yet: put them into
-`extension/_locales/en/messages.json` and `zh_CN`, as `extDescription`, and make a release before
-uploading, because the package has to contain them.
+**Short description.** Taken from the manifest (132 characters at most):
 
 > Free, open-source 2FA / MFA authenticator for your toolbar. TOTP codes, encrypted, fully offline, no account.
 
@@ -72,6 +73,8 @@ Someone who can use your browser can see your codes. Lock your screen when you s
 
 FREE AND OPEN SOURCE
 Free, and about 2,200 lines of plain JavaScript with no dependencies, under the Apache License 2.0. Read the code, the backup format and the security policy: https://github.com/jgsliu7/offline-authenticator
+
+Google Chrome is a trademark of Google LLC. Use of this trademark is subject to Google Permissions.
 ```
 
 The Chinese listing:
@@ -108,6 +111,8 @@ The Chinese listing:
 
 免费开源
 免费使用，约两千行纯 JavaScript，零依赖，Apache License 2.0。代码、备份格式和安全说明都可以看：https://github.com/jgsliu7/offline-authenticator
+
+Google Chrome 是 Google LLC 的商标，使用该商标须遵循 Google Permissions。
 ```
 
 **Icon.** Taken from the manifest (`extension/icons/icon-128.png`).

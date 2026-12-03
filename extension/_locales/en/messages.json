@@ -1,9 +1,9 @@
 {
   "extName": {
-    "message": "Offline Authenticator"
+    "message": "Offline Authenticator for Google Chrome™"
   },
   "extDescription": {
-    "message": "Two-factor codes in your toolbar, protected by your computer's login or a master password. Fully offline, no account."
+    "message": "Free, open-source 2FA / MFA authenticator for your toolbar. TOTP codes, encrypted, fully offline, no account."
   },
   "extShortName": {
     "message": "Offline Authenticator"
