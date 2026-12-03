@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import vm from 'node:vm';
-import { launch, openFile, tmpDir, byTestid as id, exists, visible, hidden, text, texts, count, EXT } from './harness.mjs';
+import { launch, openFile, tmpDir, removeDir, byTestid as id, exists, visible, hidden, text, texts, count, EXT } from './harness.mjs';
 import { check, finish, guard } from './check.mjs';
 import { nodeDecrypt } from './referee.mjs';
 import { SEED10, SEED20, SEED32, MASTER } from './samples.mjs';
@@ -530,7 +530,7 @@ if (completed) check('the export of this suite landed in the folder of the test 
 
 if (browser) {
   await browser.kill();
-  fs.rmSync(profile, { recursive: true, force: true });
-  fs.rmSync(downloads, { recursive: true, force: true });
+  await removeDir(profile);
+  await removeDir(downloads);
 }
 finish('pages');
