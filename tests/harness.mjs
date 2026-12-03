@@ -26,6 +26,26 @@ const DEFAULT_CHROME = {
 export const CHROME = process.env.CHROME || DEFAULT_CHROME[process.platform] || 'google-chrome';
 export const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 export const tmpDir = (prefix) => fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+// Removes the folder of a test browser. Its helper processes may write into the folder for a moment
+// after it has quit, and a removal that meets one of them fails, so it is tried again for a few
+// seconds. A folder that is still in use then is left where it is, in the temporary folder where it
+// does no harm: failing here would cost the suite the results it has gathered.
+export async function removeDir(folder) {
+  const giveUpAt = Date.now() + 5000;
+  for (;;) {
+    try {
+      fs.rmSync(folder, { recursive: true, force: true });
+      return;
+    } catch (error) {
+      if (!['ENOTEMPTY', 'EBUSY', 'EPERM', 'EACCES'].includes(error.code)) throw error;
+      if (Date.now() > giveUpAt) {
+        console.log('Left in the temporary folder, still in use: ' + folder);
+        return;
+      }
+      await sleep(200);
+    }
+  }
+}
 
 // ---------------------------------------------------------------- DevTools protocol plumbing
 

@@ -7,7 +7,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { launchPipe, tmpDir, byTestid as id, exists, visible, hidden, text, texts, count, EXT, ROOT, sleep } from './harness.mjs';
+import { launchPipe, tmpDir, removeDir, byTestid as id, exists, visible, hidden, text, texts, count, EXT, ROOT, sleep } from './harness.mjs';
 import { check, finish, guard } from './check.mjs';
 import { SEED10, SEED20, SEED32, SEED_URI, SEED_HALF20, SEED10X2, MASTER } from './samples.mjs';
 import crypto from 'node:crypto';
@@ -671,5 +671,5 @@ if (browser) {
     browser.connection.events.filter((event) => event.method === 'Runtime.exceptionThrown').map((event) => (event.params.exceptionDetails.exception || {}).description));
   await browser.kill();
 }
-fs.rmSync(work, { recursive: true, force: true });
+await removeDir(work);
 finish('extension');
