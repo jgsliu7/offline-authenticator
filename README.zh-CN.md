@@ -1,4 +1,4 @@
-[![CI](https://github.com/jgsliu7/offline-authenticator/actions/workflows/ci.yml/badge.svg)](https://github.com/jgsliu7/offline-authenticator/actions/workflows/ci.yml)
+[![CI](https://github.com/jgsliu7/offline-authenticator-for-chrome/actions/workflows/ci.yml/badge.svg)](https://github.com/jgsliu7/offline-authenticator-for-chrome/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 
 # 离线验证器（Offline Authenticator for Google Chrome™）

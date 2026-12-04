@@ -1,8 +1,8 @@
 blank_issues_enabled: false
 contact_links:
   - name: Security problem
-    url: https://github.com/jgsliu7/offline-authenticator/security/advisories/new
+    url: https://github.com/jgsliu7/offline-authenticator-for-chrome/security/advisories/new
     about: Please report vulnerabilities privately, not as a public issue. See SECURITY.md.
   - name: Question or idea
-    url: https://github.com/jgsliu7/offline-authenticator/issues/new?template=feature_request.md
+    url: https://github.com/jgsliu7/offline-authenticator-for-chrome/issues/new?template=feature_request.md
     about: Not sure it is a bug, or want to discuss something first? Ask. Never paste a seed or a backup file.
