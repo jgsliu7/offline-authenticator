@@ -72,7 +72,7 @@ WHAT IT DOES NOT PROTECT AGAINST
 Someone who can use your browser can see your codes. Lock your screen when you step away. With a master password, the vault can be locked as well, and you choose when it asks again. Keeping the second factor in the browser you log in from puts both factors in one place: use a separate device for accounts where that matters.
 
 FREE AND OPEN SOURCE
-Free, and about 2,200 lines of plain JavaScript with no dependencies, under the Apache License 2.0. Read the code, the backup format and the security policy: https://github.com/jgsliu7/offline-authenticator
+Free, and about 2,200 lines of plain JavaScript with no dependencies, under the Apache License 2.0. Read the code, the backup format and the security policy: https://github.com/jgsliu7/offline-authenticator-for-chrome
 
 Google Chrome is a trademark of Google LLC. Use of this trademark is subject to Google Permissions.
 ```
@@ -110,7 +110,7 @@ The Chinese listing:
 能用你这个浏览器的人就看得到验证码。离开时请锁屏。设了主密码的话，还可以锁定保险库，并自己选择什么时候再问密码。把第二重验证放在登录用的浏览器里，等于两重验证放在一处：在意的账号请用另一台设备。
 
 免费开源
-免费使用，约两千行纯 JavaScript，零依赖，Apache License 2.0。代码、备份格式和安全说明都可以看：https://github.com/jgsliu7/offline-authenticator
+免费使用，约两千行纯 JavaScript，零依赖，Apache License 2.0。代码、备份格式和安全说明都可以看：https://github.com/jgsliu7/offline-authenticator-for-chrome
 
 Google Chrome 是 Google LLC 的商标，使用该商标须遵循 Google Permissions。
 ```
@@ -134,9 +134,9 @@ They show the sample accounts of the tests and no real seed. To make them again:
 **Small promo tile** (440×280, shown on the store's front page for featured extensions):
 `docs/store/store-tile.png`. It cannot be localised. The marquee tile (1400×560) is not made.
 
-**Homepage URL.** `https://github.com/jgsliu7/offline-authenticator`
+**Homepage URL.** `https://github.com/jgsliu7/offline-authenticator-for-chrome`
 
-**Support URL.** `https://github.com/jgsliu7/offline-authenticator/issues`
+**Support URL.** `https://github.com/jgsliu7/offline-authenticator-for-chrome/issues`
 
 ## Privacy practices
 
@@ -159,9 +159,9 @@ They show the sample accounts of the tests and no real seed. To make them again:
 None of it is sold, transferred or used for anything but the extension's one purpose, and none of it
 leaves the device. The three certifications are ticked accordingly.
 
-**Privacy policy URL.** `https://github.com/jgsliu7/offline-authenticator/blob/main/PRIVACY.md`; for
+**Privacy policy URL.** `https://github.com/jgsliu7/offline-authenticator-for-chrome/blob/main/PRIVACY.md`; for
 the Chinese listing,
-`https://github.com/jgsliu7/offline-authenticator/blob/main/PRIVACY.zh-CN.md`. They must stay in
+`https://github.com/jgsliu7/offline-authenticator-for-chrome/blob/main/PRIVACY.zh-CN.md`. They must stay in
 step with the boxes ticked above.
 
 ## Test instructions

@@ -94,7 +94,7 @@ await guard('static', async () => {
   const urls = [...source.matchAll(/https?:\/\/[^\s'"]+/g)].map((match) => match[0]);
   const namespaces = ['http://www.w3.org/2000/svg'];   // required in every SVG document, never requested
   check('the only web addresses in the code are the project\'s own pages and XML namespaces',
-    urls.every((url) => url.startsWith('https://github.com/jgsliu7/offline-authenticator') || namespaces.includes(url)), urls);
+    urls.every((url) => url.startsWith('https://github.com/jgsliu7/offline-authenticator-for-chrome') || namespaces.includes(url)), urls);
   for (const page of pages) {
     const html = read('extension/' + page);
     check(`${page} has no inline script, style or event handler`, !/<script(?![^>]*\ssrc=)[^>]*>/i.test(html) && !/\son[a-z]+\s*=/i.test(html) && !/\sstyle\s*=/i.test(html) && !/<style/i.test(html));

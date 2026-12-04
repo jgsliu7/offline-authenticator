@@ -298,7 +298,7 @@
 
   // ---------------------------------------------------------------- pages
 
-  const SOURCE = 'https://github.com/jgsliu7/offline-authenticator';
+  const SOURCE = 'https://github.com/jgsliu7/offline-authenticator-for-chrome';
   const PRIVACY = language() === 'zh-CN' ? 'PRIVACY.zh-CN.md' : 'PRIVACY.md';
   const LINKS = {
     source: SOURCE,

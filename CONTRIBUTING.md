@@ -16,7 +16,7 @@ or a backup file in an issue. Everyone taking part follows the [code of conduct]
 ## Getting started
 
 ```sh
-git clone https://github.com/jgsliu7/offline-authenticator
+git clone https://github.com/jgsliu7/offline-authenticator-for-chrome
 cd offline-authenticator
 npm ci
 npm test

@@ -2,8 +2,8 @@
 
 ## Something does not work, or you have a question
 
-Open an issue: [bug report](https://github.com/jgsliu7/offline-authenticator/issues/new?template=bug_report.md)
-or [feature request](https://github.com/jgsliu7/offline-authenticator/issues/new?template=feature_request.md).
+Open an issue: [bug report](https://github.com/jgsliu7/offline-authenticator-for-chrome/issues/new?template=bug_report.md)
+or [feature request](https://github.com/jgsliu7/offline-authenticator-for-chrome/issues/new?template=feature_request.md).
 Questions are welcome as issues too; say that it is a question.
 
 **Never put a secret, a seed, a master password or a backup file in an issue.** The sample seeds
